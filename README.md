@@ -10,13 +10,13 @@
 
 [![立即在线试用](https://img.shields.io/badge/立即在线试用-tangnotes.site-E8734A?style=for-the-badge)](https://tangnotes.site) [![免费图纸库](https://img.shields.io/badge/免费图纸库-33_张模板-4A9B8E?style=for-the-badge)](https://tangnotes.site/gallery) [![拼豆教程](https://img.shields.io/badge/拼豆教程-24_篇-8A6FB8?style=for-the-badge)](https://tangnotes.site/tutorials)
 
+[![CI](https://github.com/Aswellle/Pindou-Studio/actions/workflows/ci.yml/badge.svg)](https://github.com/Aswellle/Pindou-Studio/actions/workflows/ci.yml) [![XERJ Corpus Hub contributor](https://hub.xerj.org/contributors/Aswellle/badge.svg)](https://hub.xerj.org/contributors/Aswellle) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react)](https://react.dev) [![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite)](https://vitejs.dev) [![Supabase](https://img.shields.io/badge/Supabase-BaaS-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com) [![i18n](https://img.shields.io/badge/i18n-4%20Languages-4A9B8E)](https://www.i18next.com)
+
 <a href="https://tangnotes.site/gallery"><img src="assets/readme/hero-gallery.png" width="860" alt="拼豆Studio 图库：草莓、爱心、圣诞树等免费拼豆图纸模板" /></a>
 
 <sub>33 张免费图纸模板，点开任意一张就能直接照着拼</sub>
 
 </div>
-
-[![CI](https://github.com/Aswellle/Pindou-Studio/actions/workflows/ci.yml/badge.svg)](https://github.com/Aswellle/Pindou-Studio/actions/workflows/ci.yml) [![XERJ Corpus Hub contributor](https://hub.xerj.org/contributors/Aswellle/badge.svg)](https://hub.xerj.org/contributors/Aswellle) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react)](https://react.dev) [![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite)](https://vitejs.dev) [![Supabase](https://img.shields.io/badge/Supabase-BaaS-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com) [![i18n](https://img.shields.io/badge/i18n-4%20Languages-4A9B8E)](https://www.i18next.com)
 
 **中文** · [English](README.en.md)
 
