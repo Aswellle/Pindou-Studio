@@ -427,33 +427,45 @@ export default function ExportPanel({
     />
   )
 
+  // 浮层标题行:modal 模式下只作为标题 + 关闭入口,不承担折叠动作 ——
+  // 整块浮层只有右上角 × 能退出,点标题区把内容折叠成一行属于误触形变。
+  const panelHeader = (
+    <>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="7,10 12,15 17,10" />
+        <line x1="12" y1="15" x2="12" y2="3" />
+      </svg>
+      {t('export.title')}
+      {!isModal && <span className={`arrow ${showExport ? 'up' : ''}`}>▼</span>}
+      {isModal && (
+        <button
+          type="button"
+          className="export-modal-close"
+          aria-label={t('common.close')}
+          onClick={e => {
+            e.stopPropagation()
+            onClose()
+          }}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      )}
+    </>
+  )
+
   const panel = (
     <div className="export-panel" ref={panelRef}>
-      <button className="export-toggle" onClick={() => setShowExport(!showExport)}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="7,10 12,15 17,10" />
-          <line x1="12" y1="15" x2="12" y2="3" />
-        </svg>
-        {t('export.title')}
-        {!isModal && <span className={`arrow ${showExport ? 'up' : ''}`}>▼</span>}
-        {isModal && (
-          <span
-            className="export-modal-close"
-            role="button"
-            aria-label={t('common.close')}
-            onClick={e => {
-              e.stopPropagation()
-              onClose()
-            }}
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </span>
-        )}
-      </button>
+      {isModal ? (
+        <div className="export-toggle export-modal-header">{panelHeader}</div>
+      ) : (
+        <button type="button" className="export-toggle" onClick={() => setShowExport(!showExport)}>
+          {panelHeader}
+        </button>
+      )}
 
       {showExport && (
         <div className="export-content">
@@ -951,14 +963,24 @@ export default function ExportPanel({
           gap: 4px;
           padding: 6px 2px 2px;
         }
+        /* 浮层标题行:视觉与桌面折叠按钮一致,但不带可点击暗示 */
+        .export-modal-header {
+          cursor: default;
+        }
+        .export-modal-header:hover {
+          background: none;
+        }
         .export-modal-close {
           margin-left: auto;
           display: flex;
           align-items: center;
           justify-content: center;
           padding: 4px;
+          border: none;
+          background: none;
           border-radius: 4px;
           color: var(--text-muted);
+          cursor: pointer;
           transition: all 0.2s;
         }
         .export-modal-close:hover {
