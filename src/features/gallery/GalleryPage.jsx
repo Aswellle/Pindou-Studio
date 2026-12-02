@@ -58,7 +58,14 @@ const FEED_LIMIT = 48
 /** 分享只接受云端作品:works 表主键是 UUID */
 const CLOUD_ID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 
-export default function GalleryPage({ onLoadTemplate, cloudStore, user, onSaveWork, onDeleteWork }) {
+export default function GalleryPage({
+  onLoadTemplate,
+  cloudStore,
+  user,
+  contactUnread = 0,
+  onSaveWork,
+  onDeleteWork,
+}) {
   const { t, i18n } = useTranslation()
   const toast = useToast()
   const navigate = useNavigate()
@@ -473,10 +480,19 @@ export default function GalleryPage({ onLoadTemplate, cloudStore, user, onSaveWo
         <button
           className="gallery-float-btn contact"
           onClick={() => navigate('/contact')}
-          aria-label={t('gallery.contactUs')}
-          title={t('gallery.contactUs')}
+          aria-label={
+            contactUnread > 0 ? t('gallery.contactUnread', { n: contactUnread }) : t('gallery.contactUs')
+          }
+          title={
+            contactUnread > 0 ? t('gallery.contactUnread', { n: contactUnread }) : t('gallery.contactUs')
+          }
         >
           <MessageCircle size={20} />
+          {contactUnread > 0 && (
+            <span className="gallery-float-badge" aria-hidden="true">
+              {contactUnread > 9 ? '9+' : contactUnread}
+            </span>
+          )}
         </button>
       </div>
 

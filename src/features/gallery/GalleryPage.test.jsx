@@ -618,3 +618,24 @@ describe('GalleryPage V3 — 一级 feed(精选/热门/最新)', () => {
     expect(cards[0].textContent).toContain('图纸B')
   })
 })
+
+describe('GalleryPage — 联系我们未读气泡', () => {
+  it('有未读回复时在悬浮按钮右上角显示计数,并写入无障碍名称', () => {
+    const { container } = setup({ savedWorks: [], contactUnread: 3 })
+    const btn = container.querySelector('.gallery-float-btn.contact')
+    expect(btn.querySelector('.gallery-float-badge').textContent).toBe('3')
+    expect(btn.getAttribute('aria-label')).toContain('3')
+    expect(btn.getAttribute('title')).toContain('3')
+  })
+
+  it('未读超过 9 条时气泡显示 9+', () => {
+    const { container } = setup({ savedWorks: [], contactUnread: 12 })
+    expect(container.querySelector('.gallery-float-badge').textContent).toBe('9+')
+  })
+
+  it('没有未读时不渲染气泡', () => {
+    const { container } = setup({ savedWorks: [], contactUnread: 0 })
+    expect(container.querySelector('.gallery-float-btn.contact')).toBeTruthy()
+    expect(container.querySelector('.gallery-float-badge')).toBeNull()
+  })
+})
