@@ -1459,6 +1459,8 @@
            宽度限制与内边距放在内层,滚动条才能贴住视口右缘。 */
 .content-page {
   padding: 24px;
+  /* 滚动容器的内边距值:表头等吸顶元素需要抵消它才能贴住视口顶部 */
+  --content-page-pad: 24px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -1706,6 +1708,7 @@
 @media (max-width: 640px) {
   .content-page {
     padding: 12px;
+    --content-page-pad: 12px;
   }
   .rail-card,
   .rail-thumb {
