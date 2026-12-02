@@ -1,7 +1,13 @@
 /* 备料工具页(/ironing 与 /bead-calculator)—— 与图库内容页共用排版 */
 
-.tools-page {
-  max-width: 1080px;
+/* 版心不压在滚动容器上:此前 max-width:1080px 直接作用在 .content-page 上,
+   宽屏下整页贴左、右侧空出一大片。现在容器占满可用宽度,由子元素居中收口。 */
+.content-page.tools-page > * {
+  max-width: 1280px;
+  /* 子元素自带 margin: … 0 … 的简写(如 .tools-rules / .tools-section),
+     同优先级下会盖掉 .content-page > * 的 auto,必须在这里用更高优先级重置。 */
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .tools-rules {
