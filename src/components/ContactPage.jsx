@@ -28,6 +28,7 @@ import { Send, User } from 'lucide-react'
 import BackButton from './BackButton'
 import { supabase, toStorageUrl } from '../services/supabase'
 import { useToast } from './Toast'
+import { CONTACT_READ_EVENT } from '../hooks/useContactUnread'
 import './contactPage.css'
 
 // Cloudflare Turnstile 站点密钥(Vercel 环境变量 / 本地 .env.local)
@@ -103,6 +104,8 @@ export default function ContactPage({ user }) {
   const turnstileRef = useRef(null)
   const widgetIdRef = useRef(null)
   const chatRef = useRef(null)
+  // 已标记过的最后一条管理员回复 id:轮询重复命中同一条时不再写库
+  const lastReadAdminRef = useRef(null)
   const captchaRequired = !!TURNSTILE_SITE_KEY
 
   // 返回上一页;深链接直达(无浏览历史)时兜底回图库 —— 入口在那里
@@ -110,6 +113,30 @@ export default function ContactPage({ user }) {
     if (window.history.length > 1) navigate(-1)
     else navigate('/gallery')
   }, [navigate])
+
+  // 切换身份(登录/退出)后重新开始记录,避免沿用上一条线程的已读标记
+  useEffect(() => {
+    lastReadAdminRef.current = null
+  }, [participantId])
+
+  // 打开会话并看到最新回复后标记已读:
+  //   · 只在页面可见时写 —— 后台标签页轮询到的新回复不算「已看到」;
+  //   · 只在管理员最后一条回复变化时写,避免每 5s 轮询都 upsert 一次;
+  //   · 写成功后派发事件,图库悬浮按钮上的未读气泡立即归零。
+  const markThreadRead = useCallback(async lastAdminId => {
+    if (!supabase || document.visibilityState !== 'visible') return
+    if (lastAdminId == null || lastAdminId === lastReadAdminRef.current) return
+    try {
+      const { error } = await supabase.rpc('mark_contact_thread_read', {
+        p_participant_id: participantId,
+      })
+      if (error) return
+      lastReadAdminRef.current = lastAdminId
+      window.dispatchEvent(new Event(CONTACT_READ_EVENT))
+    } catch {
+      /* 静默:标记已读失败不阻塞会话 */
+    }
+  }, [participantId])
 
   // 拉取线程 + 每 5s 轮询(管理员回复到达后自动出现;不依赖 Realtime/RLS 配置)
   const loadThread = useCallback(async () => {
@@ -119,14 +146,28 @@ export default function ContactPage({ user }) {
         p_participant_id: participantId,
         p_limit: 60,
       })
-      if (!error) setThread((data || []).map(threadToMsg))
+      if (!error) {
+        const rows = data || []
+        setThread(rows.map(threadToMsg))
+        const lastAdmin = [...rows].reverse().find(row => row.author === 'admin')
+        markThreadRead(lastAdmin?.id ?? null)
+      }
     } catch { /* 静默:线程加载失败不阻塞输入发送 */ }
-  }, [participantId])
+  }, [participantId, markThreadRead])
 
   useEffect(() => {
     loadThread().finally(() => setThreadLoading(false))
     const timer = setInterval(loadThread, 5000)
     return () => clearInterval(timer)
+  }, [loadThread])
+
+  // 从后台切回页面时补一次:隐藏期间不标记已读,回到前台才把看到的回复标掉
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') loadThread()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [loadThread])
 
   // Escape 返回:页面上没有遮罩可关,但桌面端用户仍会下意识按它

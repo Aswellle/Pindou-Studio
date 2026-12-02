@@ -79,6 +79,7 @@ import MobileToolbar from './components/Tools/MobileToolbar'
 import PickDPad from './components/PickDPad'
 import useCloudTemplates from './hooks/useCloudTemplates'
 import useGalleryFavorites from './hooks/useGalleryFavorites'
+import useContactUnread from './hooks/useContactUnread'
 import MobileColorPalette from './components/ColorPalette/MobileColorPalette'
 import { getPalette, PALETTES } from './data/palettes'
 import NotFoundPage from './components/NotFoundPage'
@@ -178,6 +179,8 @@ export default function App() {
   // 收藏在 App 层持有:图库卡片的心形按钮与个人中心的收藏分区是两条路由,
   // 各自 useState 会导致切回来读到旧值。这份实例同时传给两处。
   const { favorites, isFavorite, removeFavorite } = useGalleryFavorites()
+  // 「联系我们」未读回复:全局只读计数,图库悬浮按钮用它挂未读气泡
+  const contactUnread = useContactUnread(user)
   const { isMobile, isTablet } = useResponsive()
   const canvasRef = useRef(null)
   const [mobileScale, setMobileScale] = useState(1)
@@ -1354,6 +1357,7 @@ export default function App() {
                   onLoadTemplate={handleLoadTemplate}
                   cloudStore={cloudStore}
                   user={user}
+                  contactUnread={contactUnread}
                   onSaveWork={saveWork}
                   onDeleteWork={deleteWork}
                 />
@@ -1886,6 +1890,7 @@ export default function App() {
                   onLoadTemplate={handleLoadTemplate}
                   cloudStore={cloudStore}
                   user={user}
+                  contactUnread={contactUnread}
                   onSaveWork={saveWork}
                   onDeleteWork={deleteWork}
                 />

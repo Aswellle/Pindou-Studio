@@ -626,6 +626,7 @@
     "savedToastCloud": "클라우드에 저장되었습니다",
     "backHome": "홈으로 돌아가기",
     "contactUs": "문의하기",
+    "contactUnread": "문의하기 (읽지 않은 답변 {{n}}개)",
     "discovery": {
       "featured": "추천",
       "featuredTheme": "추천 테마",

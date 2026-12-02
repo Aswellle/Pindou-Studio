@@ -626,6 +626,7 @@
     "savedToastCloud": "クラウドに保存しました",
     "backHome": "ホームへ戻る",
     "contactUs": "お問い合わせ",
+    "contactUnread": "お問い合わせ（未読の返信 {{n}} 件）",
     "discovery": {
       "featured": "注目",
       "featuredTheme": "注目テーマ",

@@ -626,6 +626,7 @@
     "savedToastCloud": "Saved to cloud works",
     "backHome": "Back to home",
     "contactUs": "Contact us",
+    "contactUnread": "Contact us ({{n}} unread replies)",
     "discovery": {
       "featured": "Featured",
       "featuredTheme": "Featured theme",

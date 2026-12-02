@@ -626,6 +626,7 @@
     "savedToastCloud": "已保存到云端作品",
     "backHome": "返回首页",
     "contactUs": "联系我们",
+    "contactUnread": "联系我们（{{n}} 条未读回复）",
     "discovery": {
       "featured": "编辑精选",
       "featuredTheme": "精选主题",
