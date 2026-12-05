@@ -17,7 +17,7 @@ export function useAuth() {
   const [isAdmin, setIsAdmin] = useState(false)
   const [loading, setLoading] = useState(true)
 
-  const refreshProfile = useCallback(async (userId) => {
+  const refreshProfile = useCallback(async userId => {
     if (!supabase || !userId) {
       setIsAdmin(false)
       return
@@ -37,11 +37,15 @@ export function useAuth() {
       if (data) {
         const nickname = data.nickname || ''
         const avatarUrl = data.avatar_url || ''
-        setUser(prev => prev && prev.id === userId ? {
-          ...prev,
-          nickname: nickname || prev.metaNickname || '',
-          avatarUrl,
-        } : prev)
+        setUser(prev =>
+          prev && prev.id === userId
+            ? {
+                ...prev,
+                nickname: nickname || prev.metaNickname || '',
+                avatarUrl,
+              }
+            : prev
+        )
         // 写入本地镜像:下次会话恢复时在 profiles 查询返回前就能显示这套
         // 昵称/头像,消除「默认头像 → 真实头像」的首屏闪变
         writeProfileMirror(userId, { nickname, avatarUrl })
@@ -52,20 +56,22 @@ export function useAuth() {
   }, [])
 
   // 更新个人资料(昵称 / 头像),成功后刷新本地 user
-  const updateProfile = useCallback(async ({ nickname, avatarUrl }) => {
-    if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
-    const { data: { user: authUser } } = await supabase.auth.getUser()
-    if (!authUser) throw new Error('NOT_SIGNED_IN')
-    const patch = {}
-    if (nickname !== undefined) patch.nickname = nickname
-    if (avatarUrl !== undefined) patch.avatar_url = avatarUrl
-    const { error } = await supabase
-      .from('profiles')
-      .update(patch)
-      .eq('id', authUser.id)
-    if (error) throw error
-    await refreshProfile(authUser.id)
-  }, [refreshProfile])
+  const updateProfile = useCallback(
+    async ({ nickname, avatarUrl }) => {
+      if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
+      const {
+        data: { user: authUser },
+      } = await supabase.auth.getUser()
+      if (!authUser) throw new Error('NOT_SIGNED_IN')
+      const patch = {}
+      if (nickname !== undefined) patch.nickname = nickname
+      if (avatarUrl !== undefined) patch.avatar_url = avatarUrl
+      const { error } = await supabase.from('profiles').update(patch).eq('id', authUser.id)
+      if (error) throw error
+      await refreshProfile(authUser.id)
+    },
+    [refreshProfile]
+  )
 
   // 会话恢复 + 实时监听登录态变化
   // biome-ignore lint/correctness/useExhaustiveDependencies: 会话恢复只挂载一次;mergeBuildUser 是稳定函数
@@ -75,26 +81,31 @@ export function useAuth() {
       return
     }
     let mounted = true
-    supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return
-      if (data.session?.user) {
-        // 记住我关闭 → 不恢复持久化会话(会话仅本次浏览有效,刷新即登出)
-        let rememberMe = true
-        try {
-          rememberMe = (JSON.parse(localStorage.getItem('bead_studio_settings') || '{}').rememberMe) !== false
-        } catch { /* 默认记住 */ }
-        if (rememberMe) {
-          mergeBuildUser(data.session.user)
-          refreshProfile(data.session.user.id)
-        } else {
-          supabase.auth.signOut().catch(() => {})
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!mounted) return
+        if (data.session?.user) {
+          // 记住我关闭 → 不恢复持久化会话(会话仅本次浏览有效,刷新即登出)
+          let rememberMe = true
+          try {
+            rememberMe = JSON.parse(localStorage.getItem('bead_studio_settings') || '{}').rememberMe !== false
+          } catch {
+            /* 默认记住 */
+          }
+          if (rememberMe) {
+            mergeBuildUser(data.session.user)
+            refreshProfile(data.session.user.id)
+          } else {
+            supabase.auth.signOut().catch(() => {})
+          }
         }
-      }
-      setLoading(false)
-    }).catch(() => {
-      // token 刷新等网络失败时也不能卡死在 loading(否则整站白屏)
-      if (mounted) setLoading(false)
-    })
+        setLoading(false)
+      })
+      .catch(() => {
+        // token 刷新等网络失败时也不能卡死在 loading(否则整站白屏)
+        if (mounted) setLoading(false)
+      })
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT' || !session?.user) {
@@ -122,14 +133,14 @@ export function useAuth() {
   // 的区分只在这里做一次。合成邮箱 `${username}@custom.local` 仅供认证 API 使用,
   // 页面展示走 user.username / accountIdentity(),永远不会把它当邮箱显示。
   // 新增字段全部是只读派生值,既有 id/email/name/nickname/avatarUrl 语义不变。
-  const buildUser = (sessionUser) => normalizeAuthUser(sessionUser)
+  const buildUser = sessionUser => normalizeAuthUser(sessionUser)
 
   // 同一用户会话重建(切回标签页触发 token 刷新等)时保留已加载的昵称/头像,
   // 避免头像闪回默认、昵称闪回初始值再恢复的跳动。
   // 首次会话恢复(prev 为空)时读本地镜像:profiles 查询还没返回,
   // Header 就能先渲染上次已知的昵称/头像 —— 这正是「默认头像闪一下才加载」
   // 的根治点。镜像按 userId 存取,换账号互不串用。
-  const mergeBuildUser = (sessionUser) => {
+  const mergeBuildUser = sessionUser => {
     const mirror = readProfileMirror(sessionUser.id)
     return setUser(prev => {
       if (prev && prev.id === sessionUser.id && (prev.nickname || prev.avatarUrl)) {
@@ -149,7 +160,10 @@ export function useAuth() {
   const accountStatus = useCallback(async (email, username) => {
     if (!supabase) return { status: 'none', frozenDays: null }
     try {
-      const { data, error } = await supabase.rpc('user_account_status', { p_email: email || null, p_username: username || null })
+      const { data, error } = await supabase.rpc('user_account_status', {
+        p_email: email || null,
+        p_username: username || null,
+      })
       if (error) return { status: 'none', frozenDays: null }
       return { status: data?.status || 'none', frozenDays: data?.frozen_days ?? null }
     } catch {
@@ -168,23 +182,28 @@ export function useAuth() {
       try {
         const { error } = await supabase.rpc('record_login_snapshot')
         if (error) console.warn('login snapshot failed:', error.message)
-      } catch { /* 非关键路径,静默 */ }
+      } catch {
+        /* 非关键路径,静默 */
+      }
     })()
   }, [])
 
-  const login = useCallback(async (email, password) => {
-    if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) {
-      // 被删除 / 冻结的账号:给出明确提示(含冻结期限)
-      const st = await accountStatus(email, null)
-      if (st.status === 'banned') throw new Error(`ACCOUNT_FROZEN:${st.frozenDays ?? 7}`)
-      if (st.status === 'deleted') throw new Error('ACCOUNT_DELETED')
-      throw error
-    }
-    captureLoginSnapshot()
-    // 登录状态由 onAuthStateChange 统一更新
-  }, [accountStatus, captureLoginSnapshot])
+  const login = useCallback(
+    async (email, password) => {
+      if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error) {
+        // 被删除 / 冻结的账号:给出明确提示(含冻结期限)
+        const st = await accountStatus(email, null)
+        if (st.status === 'banned') throw new Error(`ACCOUNT_FROZEN:${st.frozenDays ?? 7}`)
+        if (st.status === 'deleted') throw new Error('ACCOUNT_DELETED')
+        throw error
+      }
+      captureLoginSnapshot()
+      // 登录状态由 onAuthStateChange 统一更新
+    },
+    [accountStatus, captureLoginSnapshot]
+  )
 
   // ⚠ 未接线(AuthPage 走 sendOtp/verifyOtp 验证码流)。signUp 的确认邮件为
   // 链接形态,与 supabase.js 已关闭的 detectSessionInUrl 不兼容(确认后不再
@@ -207,7 +226,7 @@ export function useAuth() {
   // ⚠ 未接线:resetPasswordForEmail 发 type=recovery 的链接,在 flowType:'pkce'
   // 下解析会抛 flow mismatch、在 detectSessionInUrl:false 下静默无效。忘记密码
   // 请走 sendForgotCode(OTP)。重新接线需配套 supabase.js 的 AUTH_OPTIONS 决策。
-  const resetPassword = useCallback(async (email) => {
+  const resetPassword = useCallback(async email => {
     if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: window.location.origin,
@@ -234,13 +253,16 @@ export function useAuth() {
   }, [])
 
   // 校验验证码并建立会话(等价于验证邮箱归属)
-  const verifyOtp = useCallback(async (email, token) => {
-    if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
-    const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' })
-    if (error) throw error
-    captureLoginSnapshot()
-    // 会话状态由 onAuthStateChange 统一更新
-  }, [captureLoginSnapshot])
+  const verifyOtp = useCallback(
+    async (email, token) => {
+      if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
+      const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' })
+      if (error) throw error
+      captureLoginSnapshot()
+      // 会话状态由 onAuthStateChange 统一更新
+    },
+    [captureLoginSnapshot]
+  )
 
   // 设置/更新密码(需要会话:验证码验证后或已登录)。
   //
@@ -254,7 +276,11 @@ export function useAuth() {
       const { data } = await supabase.auth.getUser()
       const sessionEmail = String(data?.user?.email || '').toLowerCase()
       if (!data?.user || sessionEmail !== String(expectedEmail).toLowerCase()) {
-        try { await supabase.auth.signOut() } catch { /* 忽略 */ }
+        try {
+          await supabase.auth.signOut()
+        } catch {
+          /* 忽略 */
+        }
         throw new Error('SESSION_USER_MISMATCH')
       }
     }
@@ -264,18 +290,24 @@ export function useAuth() {
 
   // 验证旧密码(通过再次登录校验)。这也是一次真实登录(会重建会话、
   // 更新 auth.users.last_sign_in_at),所以同样记录环境快照。
-  const verifyPassword = useCallback(async (email, password) => {
-    if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) throw error
-    captureLoginSnapshot()
-  }, [captureLoginSnapshot])
+  const verifyPassword = useCallback(
+    async (email, password) => {
+      if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error) throw error
+      captureLoginSnapshot()
+    },
+    [captureLoginSnapshot]
+  )
 
   // 已登录用户修改密码:旧密码验证 + 设置新密码
-  const changePassword = useCallback(async (email, oldPassword, newPassword) => {
-    await verifyPassword(email, oldPassword)
-    await setPassword(newPassword)
-  }, [verifyPassword, setPassword])
+  const changePassword = useCallback(
+    async (email, oldPassword, newPassword) => {
+      await verifyPassword(email, oldPassword)
+      await setPassword(newPassword)
+    },
+    [verifyPassword, setPassword]
+  )
 
   /**
    * 邮箱验证码重设密码(适用于「用验证码登录、从未设置过密码」的账号)。
@@ -289,16 +321,19 @@ export function useAuth() {
    * @param {string} password - 新密码
    * @param {string} expectedUserId - 调用前当前登录用户的 id
    */
-  const setPasswordWithOtp = useCallback(async (email, token, password, expectedUserId) => {
-    if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
-    if (!expectedUserId) throw new Error('NOT_SIGNED_IN')
-    await verifyOtp(email, token)
-    const { data } = await supabase.auth.getUser()
-    if (!data?.user || data.user.id !== expectedUserId) {
-      throw new Error('SESSION_USER_MISMATCH')
-    }
-    await setPassword(password)
-  }, [verifyOtp, setPassword])
+  const setPasswordWithOtp = useCallback(
+    async (email, token, password, expectedUserId) => {
+      if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
+      if (!expectedUserId) throw new Error('NOT_SIGNED_IN')
+      await verifyOtp(email, token)
+      const { data } = await supabase.auth.getUser()
+      if (!data?.user || data.user.id !== expectedUserId) {
+        throw new Error('SESSION_USER_MISMATCH')
+      }
+      await setPassword(password)
+    },
+    [verifyOtp, setPassword]
+  )
 
   /**
    * 忘记密码(邮箱):验证验证码并断言会话归属。
@@ -308,16 +343,23 @@ export function useAuth() {
    * setPasswordWithOtp 同一防御模式,只是找回流程没有已登录的期望用户,
    * 以「验证码发往的邮箱」作为期望身份。
    */
-  const verifyForgotOtp = useCallback(async (email, token) => {
-    if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
-    await verifyOtp(email, token)
-    const { data } = await supabase.auth.getUser()
-    const sessionEmail = String(data?.user?.email || '').toLowerCase()
-    if (!data?.user || sessionEmail !== String(email || '').toLowerCase()) {
-      try { await supabase.auth.signOut() } catch { /* 忽略 */ }
-      throw new Error('SESSION_USER_MISMATCH')
-    }
-  }, [verifyOtp])
+  const verifyForgotOtp = useCallback(
+    async (email, token) => {
+      if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
+      await verifyOtp(email, token)
+      const { data } = await supabase.auth.getUser()
+      const sessionEmail = String(data?.user?.email || '').toLowerCase()
+      if (!data?.user || sessionEmail !== String(email || '').toLowerCase()) {
+        try {
+          await supabase.auth.signOut()
+        } catch {
+          /* 忽略 */
+        }
+        throw new Error('SESSION_USER_MISMATCH')
+      }
+    },
+    [verifyOtp]
+  )
 
   /**
    * 发起邮箱变更(Supabase Auth 官方流程)。
@@ -326,7 +368,7 @@ export function useAuth() {
    * 只有用户点开确认邮件才真正切换。调用方不得本地改写 email 字段。
    * 仅真实邮箱账号可用 —— 用户名账号的邮箱是内部合成地址。
    */
-  const changeEmail = useCallback(async (newEmail) => {
+  const changeEmail = useCallback(async newEmail => {
     if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
     const { error } = await supabase.auth.updateUser({ email: newEmail })
     if (error) throw error
@@ -341,7 +383,7 @@ export function useAuth() {
    *
    * 调用方必须先 verifyPassword 重新验证当前密码,再调本方法。
    */
-  const setSecurityKey = useCallback(async (securityKey) => {
+  const setSecurityKey = useCallback(async securityKey => {
     if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
     const { error } = await supabase.rpc('set_security_key', { p_security_key: securityKey })
     if (error) throw error
@@ -352,63 +394,84 @@ export function useAuth() {
   const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/
   const CUSTOM_EMAIL_DOMAIN = 'custom.local'
 
-  const usernameExists = useCallback(async (username) => {
+  const usernameExists = useCallback(async username => {
     if (!supabase) return false
-    const { data, error } = await supabase.rpc('username_exists', { p_username: (username || '').toLowerCase() })
+    const { data, error } = await supabase.rpc('username_exists', {
+      p_username: (username || '').toLowerCase(),
+    })
     if (error) return false
     return !!data
   }, [])
 
   // 自定义账号注册:用户名 → 合成邮箱映射到 Supabase Auth,并设置安全密钥哈希
-  const registerUsername = useCallback(async ({ username, nickname, password, securityKey }) => {
-    if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
-    const uname = (username || '').toLowerCase()
-    if (!USERNAME_RE.test(uname)) throw new Error('INVALID_USERNAME')
-    if (await usernameExists(uname)) throw new Error('USERNAME_TAKEN')
-    const authEmail = `${uname}@${CUSTOM_EMAIL_DOMAIN}`
-    const { data, error } = await supabase.auth.signUp({
-      email: authEmail,
-      password,
-      options: {
-        data: { username: uname, nickname: nickname || uname },
-        emailRedirectTo: window.location.origin,
-      },
-    })
-    if (error) throw error
-    // autoconfirm 下 signUp 即建会话:登记昵称 + 安全密钥哈希。
-    // 注意:PostgrestFilterBuilder 是 thenable 但无 .catch —— 此前用 .catch(()=>{})
-    // 会抛 "catch is not a function",致注册成功却报"操作失败"。改为 try/catch。
-    if (data?.session) {
-      const uid = data.session.user.id
-      try { await supabase.from('profiles').update({ nickname: nickname || uname }).eq('id', uid) } catch { /* 非关键,忽略 */ }
-      if (securityKey) {
-        try { await supabase.rpc('set_security_key', { p_security_key: securityKey }) } catch { /* 非关键,忽略 */ }
+  const registerUsername = useCallback(
+    async ({ username, nickname, password, securityKey }) => {
+      if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
+      const uname = (username || '').toLowerCase()
+      if (!USERNAME_RE.test(uname)) throw new Error('INVALID_USERNAME')
+      if (await usernameExists(uname)) throw new Error('USERNAME_TAKEN')
+      const authEmail = `${uname}@${CUSTOM_EMAIL_DOMAIN}`
+      const { data, error } = await supabase.auth.signUp({
+        email: authEmail,
+        password,
+        options: {
+          data: { username: uname, nickname: nickname || uname },
+          emailRedirectTo: window.location.origin,
+        },
+      })
+      if (error) throw error
+      // autoconfirm 下 signUp 即建会话:登记昵称 + 安全密钥哈希。
+      // 注意:PostgrestFilterBuilder 是 thenable 但无 .catch —— 此前用 .catch(()=>{})
+      // 会抛 "catch is not a function",致注册成功却报"操作失败"。改为 try/catch。
+      if (data?.session) {
+        const uid = data.session.user.id
+        try {
+          await supabase
+            .from('profiles')
+            .update({ nickname: nickname || uname })
+            .eq('id', uid)
+        } catch {
+          /* 非关键,忽略 */
+        }
+        if (securityKey) {
+          try {
+            await supabase.rpc('set_security_key', { p_security_key: securityKey })
+          } catch {
+            /* 非关键,忽略 */
+          }
+        }
+        captureLoginSnapshot()
       }
-      captureLoginSnapshot()
-    }
-    return data
-  }, [usernameExists, captureLoginSnapshot])
+      return data
+    },
+    [usernameExists, captureLoginSnapshot]
+  )
 
   // 自定义账号登录:用户名 → 合成邮箱 → 密码登录
-  const loginByUsername = useCallback(async (username, password) => {
-    if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
-    const { data, error: resolveError } = await supabase.rpc('resolve_auth_email', { p_username: (username || '').toLowerCase() })
-    if (resolveError || !data) {
-      // 已删除 / 冻结的自定义账号:给出明确提示
-      const st = await accountStatus(null, username)
-      if (st.status === 'deleted') throw new Error('ACCOUNT_DELETED')
-      if (st.status === 'banned') throw new Error(`ACCOUNT_FROZEN:${st.frozenDays ?? 7}`)
-      throw new Error('USERNAME_NOT_FOUND')
-    }
-    const { error } = await supabase.auth.signInWithPassword({ email: data, password })
-    if (error) {
-      const st = await accountStatus(data, null)
-      if (st.status === 'banned') throw new Error(`ACCOUNT_FROZEN:${st.frozenDays ?? 7}`)
-      if (st.status === 'deleted') throw new Error('ACCOUNT_DELETED')
-      throw error
-    }
-    captureLoginSnapshot()
-  }, [accountStatus, captureLoginSnapshot])
+  const loginByUsername = useCallback(
+    async (username, password) => {
+      if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
+      const { data, error: resolveError } = await supabase.rpc('resolve_auth_email', {
+        p_username: (username || '').toLowerCase(),
+      })
+      if (resolveError || !data) {
+        // 已删除 / 冻结的自定义账号:给出明确提示
+        const st = await accountStatus(null, username)
+        if (st.status === 'deleted') throw new Error('ACCOUNT_DELETED')
+        if (st.status === 'banned') throw new Error(`ACCOUNT_FROZEN:${st.frozenDays ?? 7}`)
+        throw new Error('USERNAME_NOT_FOUND')
+      }
+      const { error } = await supabase.auth.signInWithPassword({ email: data, password })
+      if (error) {
+        const st = await accountStatus(data, null)
+        if (st.status === 'banned') throw new Error(`ACCOUNT_FROZEN:${st.frozenDays ?? 7}`)
+        if (st.status === 'deleted') throw new Error('ACCOUNT_DELETED')
+        throw error
+      }
+      captureLoginSnapshot()
+    },
+    [accountStatus, captureLoginSnapshot]
+  )
 
   // 自定义账号找回密码:用户名 + 安全密钥校验后重置密码
   const forgotPasswordCustom = useCallback(async (username, securityKey, newPassword) => {
@@ -431,24 +494,28 @@ export function useAuth() {
     // 共用电脑:自动保存草稿是上个会话未完成的画布(从未上云,只在本机),
     // 退出后留在 IndexedDB 会让下一位使用者在「恢复草稿」里看到上一位的内容。
     // 登出即结束这台设备上的会话,草稿随之丢弃;已保存的作品都在云端,不受影响。
-    try { await clearDraft() } catch { /* 清不掉不阻塞登出 */ }
+    try {
+      await clearDraft()
+    } catch {
+      /* 清不掉不阻塞登出 */
+    }
   }, [])
 
   // ── 后台用户管理:删除 / 锁定 / 解锁(仅管理员;服务端 security definer + is_admin 校验,
   //    并拒绝操作 admin 账号) ─────────────────────────────────
-  const adminDeleteUser = useCallback(async (userId) => {
+  const adminDeleteUser = useCallback(async userId => {
     if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
     const { error } = await supabase.rpc('admin_delete_user', { p_user_id: userId })
     if (error) throw new Error(error.message || 'ADMIN_OP_FAILED')
   }, [])
 
-  const adminLockUser = useCallback(async (userId) => {
+  const adminLockUser = useCallback(async userId => {
     if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
     const { error } = await supabase.rpc('admin_lock_user', { p_user_id: userId })
     if (error) throw new Error(error.message || 'ADMIN_OP_FAILED')
   }, [])
 
-  const adminUnlockUser = useCallback(async (userId) => {
+  const adminUnlockUser = useCallback(async userId => {
     if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
     const { error } = await supabase.rpc('admin_unlock_user', { p_user_id: userId })
     if (error) throw new Error(error.message || 'ADMIN_OP_FAILED')

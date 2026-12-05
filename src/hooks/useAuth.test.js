@@ -193,9 +193,12 @@ describe('useAuth · 本地资料镜像', () => {
   const readMirror = () => JSON.parse(localStorage.getItem('cloud-profile-mirror') || '{}')
 
   it('会话恢复时先读镜像:profiles 未返回前头像昵称即是上次已知值', async () => {
-    localStorage.setItem('cloud-profile-mirror', JSON.stringify({
-      'u-email': { nickname: '镜像昵称', avatarUrl: 'https://x/avatars/cached.webp' },
-    }))
+    localStorage.setItem(
+      'cloud-profile-mirror',
+      JSON.stringify({
+        'u-email': { nickname: '镜像昵称', avatarUrl: 'https://x/avatars/cached.webp' },
+      })
+    )
     state.session = emailSession
     state.profile = null
 
@@ -206,9 +209,12 @@ describe('useAuth · 本地资料镜像', () => {
   })
 
   it('profiles 返回后覆盖镜像,下次恢复用新值', async () => {
-    localStorage.setItem('cloud-profile-mirror', JSON.stringify({
-      'u-email': { nickname: '旧值', avatarUrl: 'https://x/avatars/old.webp' },
-    }))
+    localStorage.setItem(
+      'cloud-profile-mirror',
+      JSON.stringify({
+        'u-email': { nickname: '旧值', avatarUrl: 'https://x/avatars/old.webp' },
+      })
+    )
     state.session = emailSession
     state.profile = { role: 'user', nickname: '新昵称', avatar_url: 'https://x/avatars/new.webp' }
 
@@ -222,10 +228,13 @@ describe('useAuth · 本地资料镜像', () => {
   })
 
   it('镜像按 userId 分条,换账号不串用', async () => {
-    localStorage.setItem('cloud-profile-mirror', JSON.stringify({
-      'u-email': { nickname: '邮箱号', avatarUrl: 'https://x/avatars/a.webp' },
-      'u-name': { nickname: '用户名号', avatarUrl: 'https://x/avatars/n.webp' },
-    }))
+    localStorage.setItem(
+      'cloud-profile-mirror',
+      JSON.stringify({
+        'u-email': { nickname: '邮箱号', avatarUrl: 'https://x/avatars/a.webp' },
+        'u-name': { nickname: '用户名号', avatarUrl: 'https://x/avatars/n.webp' },
+      })
+    )
     state.session = usernameSession
     state.profile = null
 
@@ -347,9 +356,9 @@ describe('useAuth · 账号操作', () => {
     state.getUserResult = { id: 'someone-else', email: 'other@example.com' }
 
     await act(async () => {
-      await expect(
-        result.current.setPassword('NewPass123', 'alice@example.com')
-      ).rejects.toThrow('SESSION_USER_MISMATCH')
+      await expect(result.current.setPassword('NewPass123', 'alice@example.com')).rejects.toThrow(
+        'SESSION_USER_MISMATCH'
+      )
     })
     expect(state.lastUpdateUser).toBeUndefined()
     expect(state.signOutCalls).toBe(1)
@@ -378,9 +387,9 @@ describe('useAuth · 账号操作', () => {
     state.getUserResult = { id: 'u-verified', email: 'someone-else@example.com' }
 
     await act(async () => {
-      await expect(
-        result.current.verifyForgotOtp('alice@example.com', '123456')
-      ).rejects.toThrow('SESSION_USER_MISMATCH')
+      await expect(result.current.verifyForgotOtp('alice@example.com', '123456')).rejects.toThrow(
+        'SESSION_USER_MISMATCH'
+      )
     })
     expect(state.lastUpdateUser).toBeUndefined()
     expect(state.signOutCalls).toBe(1)
