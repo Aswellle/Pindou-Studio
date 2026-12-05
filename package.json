@@ -32,7 +32,7 @@
     "@vercel/speed-insights": "^2.0.0",
     "i18next": "^26.0.5",
     "libheif-js": "^1.23.5",
-    "lucide-react": "^1.28.0",
+    "lucide-react": "^1.86.0",
     "lxgw-wenkai-webfont": "^1.7.0",
     "pdfjs-dist": "^6.5.438",
     "qrcode": "^1.5.4",
