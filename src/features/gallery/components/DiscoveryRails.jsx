@@ -19,7 +19,12 @@ function RailThumb({ template }) {
   const { width, height } = templateDimensions(template)
   return (
     <span className="rail-thumb">
-      <ThumbnailCanvas pattern={template.pattern} size={template.size} gridWidth={width} gridHeight={height} />
+      <ThumbnailCanvas
+        pattern={template.pattern}
+        size={template.size}
+        gridWidth={width}
+        gridHeight={height}
+      />
     </span>
   )
 }
@@ -28,7 +33,7 @@ function Rail({ id, title, hint, viewAll, onViewAll, sectionId, children }) {
   // 桌面滚轮:横向 rail 默认只能拖滚动条或按 Shift+滚轮。
   // 这里把纵向滚轮转成横向滚动,但不劫持「已经能横向滚」或「滚到边界」的情况 ——
   // 否则用户会被卡在 rail 里滚不动页面。
-  const onWheel = (e) => {
+  const onWheel = e => {
     const el = e.currentTarget
     if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return // 已是横向手势
     const maxScroll = el.scrollWidth - el.clientWidth
@@ -43,7 +48,9 @@ function Rail({ id, title, hint, viewAll, onViewAll, sectionId, children }) {
   return (
     <section className="discovery-rail" aria-labelledby={`rail-${id}`} id={sectionId}>
       <div className="rail-head">
-        <h2 id={`rail-${id}`} className="rail-title">{title}</h2>
+        <h2 id={`rail-${id}`} className="rail-title">
+          {title}
+        </h2>
         {hint && <span className="rail-hint">{hint}</span>}
         {viewAll && onViewAll && (
           <button type="button" className="rail-view-all" onClick={onViewAll}>
@@ -52,7 +59,9 @@ function Rail({ id, title, hint, viewAll, onViewAll, sectionId, children }) {
           </button>
         )}
       </div>
-      <div className="rail-track" onWheel={onWheel}>{children}</div>
+      <div className="rail-track" onWheel={onWheel}>
+        {children}
+      </div>
     </section>
   )
 }
@@ -66,13 +75,7 @@ function CoverImage({ url, alt, className, fallback }) {
   if (!url || failed) return fallback
   return (
     <span className={className}>
-      <img
-        src={url}
-        alt={alt}
-        loading="lazy"
-        decoding="async"
-        onError={() => setFailed(true)}
-      />
+      <img src={url} alt={alt} loading="lazy" decoding="async" onError={() => setFailed(true)} />
     </span>
   )
 }
@@ -107,7 +110,9 @@ function ContentRailCard({ item, preview, kind, language, onOpen, coverAlt }) {
     <RailThumb template={preview} />
   ) : (
     <span className="rail-thumb">
-      <span className="rail-thumb-empty" aria-hidden="true">{text.title.slice(0, 1)}</span>
+      <span className="rail-thumb-empty" aria-hidden="true">
+        {text.title.slice(0, 1)}
+      </span>
     </span>
   )
   return (
@@ -157,13 +162,13 @@ export default function DiscoveryRails({
   if (loading) {
     return (
       <div className="discovery" aria-busy="true" aria-label={t('gallery.discovery.loading')}>
-        {[0, 1].map((i) => (
+        {[0, 1].map(i => (
           <section className="discovery-rail rail-skeleton" key={i} aria-hidden="true">
             <div className="rail-head">
               <span className="skeleton-bar skeleton-title" />
             </div>
             <div className="rail-track">
-              {[0, 1, 2, 3, 4].map((j) => (
+              {[0, 1, 2, 3, 4].map(j => (
                 <span className="rail-card skeleton-card" key={j}>
                   <span className="rail-thumb skeleton-thumb" />
                   <span className="skeleton-bar skeleton-line" />
@@ -173,7 +178,9 @@ export default function DiscoveryRails({
             </div>
           </section>
         ))}
-        <span className="sr-only" role="status">{t('gallery.discovery.loading')}</span>
+        <span className="sr-only" role="status">
+          {t('gallery.discovery.loading')}
+        </span>
       </div>
     )
   }
@@ -184,15 +191,13 @@ export default function DiscoveryRails({
   const titleFor = (cfg, fallbackKey) => cfg.title || t(fallbackKey)
   const hintFor = (cfg, fallbackKey) => cfg.subtitle || (fallbackKey ? t(fallbackKey) : '')
 
-  const renderTemplates = (list, cfg) => (list || [])
-    .slice(0, cfg.limitCount || list.length)
-    .map((template) => (
-      <TemplateRailCard key={template.id} template={template} onOpen={onOpenPattern} />
-    ))
+  const renderTemplates = (list, cfg) =>
+    (list || [])
+      .slice(0, cfg.limitCount || list.length)
+      .map(template => <TemplateRailCard key={template.id} template={template} onOpen={onOpenPattern} />)
 
-  const renderContentList = (list, cfg, kind) => (list || [])
-    .slice(0, cfg.limitCount || list.length)
-    .map((item) => (
+  const renderContentList = (list, cfg, kind) =>
+    (list || []).slice(0, cfg.limitCount || list.length).map(item => (
       <ContentRailCard
         key={item.id}
         item={item}
@@ -216,7 +221,11 @@ export default function DiscoveryRails({
     switch (block.kind) {
       case 'featured':
         return (
-          <section className="discovery-featured" key={key} aria-label={titleFor(block, 'gallery.discovery.featured')}>
+          <section
+            className="discovery-featured"
+            key={key}
+            aria-label={titleFor(block, 'gallery.discovery.featured')}
+          >
             {block.content.featuredTheme && (
               <button className="featured-card" onClick={() => onOpenTheme?.(block.content.featuredTheme)}>
                 <span className="featured-kicker">{t('gallery.discovery.featuredTheme')}</span>
@@ -231,7 +240,10 @@ export default function DiscoveryRails({
               </button>
             )}
             {block.content.featuredCollection && (
-              <button className="featured-card" onClick={() => onOpenCollection?.(block.content.featuredCollection)}>
+              <button
+                className="featured-card"
+                onClick={() => onOpenCollection?.(block.content.featuredCollection)}
+              >
                 <span className="featured-kicker">{t('gallery.discovery.featuredCollection')}</span>
                 <span className="featured-title">
                   {localizedContentText(block.content.featuredCollection, i18n.language).title}
@@ -273,7 +285,11 @@ export default function DiscoveryRails({
             key={key}
             id={`themes-${index}`}
             // 侧栏「精选主题」锚点定位目标(同 kind 多区块时定位首个)
-            sectionId={index === 0 || !blocks.slice(0, index).some(b => b.kind === 'themes') ? 'gallery-section-themes' : undefined}
+            sectionId={
+              index === 0 || !blocks.slice(0, index).some(b => b.kind === 'themes')
+                ? 'gallery-section-themes'
+                : undefined
+            }
             title={titleFor(block, 'gallery.discovery.themes')}
             hint={hintFor(block, null)}
             viewAll={t('gallery.discovery.viewAll')}
@@ -287,7 +303,11 @@ export default function DiscoveryRails({
           <Rail
             key={key}
             id={`collections-${index}`}
-            sectionId={!blocks.slice(0, index).some(b => b.kind === 'collections') ? 'gallery-section-collections' : undefined}
+            sectionId={
+              !blocks.slice(0, index).some(b => b.kind === 'collections')
+                ? 'gallery-section-collections'
+                : undefined
+            }
             title={titleFor(block, 'gallery.discovery.collections')}
             hint={hintFor(block, null)}
             viewAll={t('gallery.discovery.viewAll')}
@@ -307,7 +327,12 @@ export default function DiscoveryRails({
       case 'collection': {
         const text = localizedContentText(block.content.collection, i18n.language)
         return (
-          <Rail key={key} id={`collection-${index}`} title={block.title || text.title} hint={block.subtitle || ''}>
+          <Rail
+            key={key}
+            id={`collection-${index}`}
+            title={block.title || text.title}
+            hint={block.subtitle || ''}
+          >
             {renderContentList([block.content.collection], { ...block, limitCount: 1 }, 'collection')}
           </Rail>
         )
@@ -322,13 +347,18 @@ export default function DiscoveryRails({
   // 已被升级为一级 feed 并过滤掉),此时绝不能退回旧渲染顺序把它们又堆回来。
   const hasBlocks = Array.isArray(blocks)
   // 兼容:调用方没传 blocks(旧测试/旧调用)时退回固定渲染顺序
-  const legacyBlocks = hasBlocks ? null : [
-    (featuredTheme || featuredCollection) && { kind: 'featured', content: { featuredTheme, featuredCollection } },
-    popular.length > 0 && { kind: 'popular', content: { templates: popular } },
-    latest.length > 0 && { kind: 'latest', content: { templates: latest } },
-    themes.length > 0 && { kind: 'themes', content: { themes } },
-    collections.length > 0 && { kind: 'collections', content: { collections } },
-  ].filter(Boolean)
+  const legacyBlocks = hasBlocks
+    ? null
+    : [
+        (featuredTheme || featuredCollection) && {
+          kind: 'featured',
+          content: { featuredTheme, featuredCollection },
+        },
+        popular.length > 0 && { kind: 'popular', content: { templates: popular } },
+        latest.length > 0 && { kind: 'latest', content: { templates: latest } },
+        themes.length > 0 && { kind: 'themes', content: { themes } },
+        collections.length > 0 && { kind: 'collections', content: { collections } },
+      ].filter(Boolean)
 
   return (
     <div className="discovery">

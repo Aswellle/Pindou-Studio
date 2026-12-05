@@ -20,8 +20,20 @@ import { createPortal } from 'react-dom'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
-  Plus, Trash2, Pencil, Copy, Search, AlertTriangle, X,
-  Palette as PaletteIcon, Layers, Package, Sparkles, Download, Upload, ClipboardCopy,
+  Plus,
+  Trash2,
+  Pencil,
+  Copy,
+  Search,
+  AlertTriangle,
+  X,
+  Palette as PaletteIcon,
+  Layers,
+  Package,
+  Sparkles,
+  Download,
+  Upload,
+  ClipboardCopy,
 } from 'lucide-react'
 import BackButton from '../components/BackButton'
 import LoadingScreen from './LoadingScreen'
@@ -39,17 +51,8 @@ import {
   DEFAULT_COLOR_SOURCE,
   MAX_COLOR_CODE,
 } from '../services/beads/personalPalette'
-import {
-  buildBeadBackup,
-  parseBeadBackup,
-  planMerge,
-  BACKUP_ERRORS,
-} from '../services/beads/backup'
-import {
-  buildCsvTemplate,
-  parseColorImport,
-  IMPORT_ERRORS,
-} from '../services/beads/colorImport'
+import { buildBeadBackup, parseBeadBackup, planMerge, BACKUP_ERRORS } from '../services/beads/backup'
+import { buildCsvTemplate, parseColorImport, IMPORT_ERRORS } from '../services/beads/colorImport'
 import { applyColorMapping } from '../services/beads/inventoryMatch'
 import PaletteSetupDialog from '../features/my-beads/PaletteSetupDialog'
 import CopyBuiltinPaletteDialog from '../features/my-beads/CopyBuiltinPaletteDialog'
@@ -75,7 +78,12 @@ const TAB_MATCH = 'match'
 
 const TABS = [
   { id: TAB_PALETTES, icon: Layers, labelKey: 'myBeads.tabs.palettes', hintKey: 'myBeads.tabHints.palettes' },
-  { id: TAB_INVENTORY, icon: Package, labelKey: 'myBeads.tabs.inventory', hintKey: 'myBeads.tabHints.inventory' },
+  {
+    id: TAB_INVENTORY,
+    icon: Package,
+    labelKey: 'myBeads.tabs.inventory',
+    hintKey: 'myBeads.tabHints.inventory',
+  },
   { id: TAB_MATCH, icon: Sparkles, labelKey: 'myBeads.tabs.match', hintKey: 'myBeads.tabHints.match' },
 ]
 
@@ -111,7 +119,14 @@ const PALETTE_ERROR_KEY = {
   [IMPORT_ERRORS.BAD_SHAPE]: 'myBeads.colors.import.errors.badShape',
 }
 
-export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapping, works = [], onReassignWorkPalette }) {
+export default function MyBeadsPage({
+  user,
+  authLoading,
+  canvasData,
+  onApplyMapping,
+  works = [],
+  onReassignWorkPalette,
+}) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
@@ -155,9 +170,12 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
   })
   const { ref: deleteDialogRef, dialogProps: deleteDialogProps } = useDialogA11y({
     open: !!confirmDelete,
-    onClose: () => { if (!busy) setConfirmDelete(null) },
+    onClose: () => {
+      if (!busy) setConfirmDelete(null)
+    },
     disabled: busy,
-    label: confirmDelete?.kind === 'palette' ? t('myBeads.palettes.deleteTitle') : t('myBeads.colors.deleteTitle'),
+    label:
+      confirmDelete?.kind === 'palette' ? t('myBeads.palettes.deleteTitle') : t('myBeads.colors.deleteTitle'),
     role: 'alertdialog',
     // 删除色卡/颜色/库存记录是数据操作:遮罩与 Escape 都不关闭
     dismissible: false,
@@ -170,13 +188,13 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
 
   const palettes = store.palettes
   const selectedPalette = useMemo(
-    () => palettes.find((p) => p.id === selectedPaletteId) || null,
-    [palettes, selectedPaletteId],
+    () => palettes.find(p => p.id === selectedPaletteId) || null,
+    [palettes, selectedPaletteId]
   )
 
   const hasCanvas = useMemo(
-    () => !!canvasData && canvasData.some((row) => Array.isArray(row) && row.some(Boolean)),
-    [canvasData],
+    () => !!canvasData && canvasData.some(row => Array.isArray(row) && row.some(Boolean)),
+    [canvasData]
   )
 
   // 当前色卡的颜色(带搜索过滤);搜索只在选中色卡内生效
@@ -185,45 +203,60 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
     const list = store.colorsByPalette.get(selectedPalette.id) || []
     const q = colorSearch.trim().toLowerCase()
     if (!q) return list
-    return list.filter((c) => (
-      String(c.code || '').toLowerCase().includes(q)
-      || String(c.name || '').toLowerCase().includes(q)
-      || String(c.hex || '').toLowerCase().includes(q)
-    ))
+    return list.filter(
+      c =>
+        String(c.code || '')
+          .toLowerCase()
+          .includes(q) ||
+        String(c.name || '')
+          .toLowerCase()
+          .includes(q) ||
+        String(c.hex || '')
+          .toLowerCase()
+          .includes(q)
+    )
   }, [selectedPalette, store.colorsByPalette, colorSearch])
 
   // 切换色卡时清空颜色搜索,避免上一张色卡的查询词让新列表看起来是空的
   // biome-ignore lint/correctness/useExhaustiveDependencies: 切换色卡时清空颜色搜索,selectedPaletteId 只作触发信号
-  useEffect(() => { setColorSearch('') }, [selectedPaletteId])
+  useEffect(() => {
+    setColorSearch('')
+  }, [selectedPaletteId])
 
   /** 复制 HEX(规格 05 §2 P0)。非安全上下文降级为 prompt 展示,不静默失败 */
-  const copyHex = useCallback(async (hex) => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(hex)
-        toast(t('myBeads.colors.copiedHex', { hex }), 'success')
-        return
+  const copyHex = useCallback(
+    async hex => {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(hex)
+          toast(t('myBeads.colors.copiedHex', { hex }), 'success')
+          return
+        }
+      } catch {
+        // 权限被拒 / 非安全上下文:走下面的降级路径
       }
-    } catch {
-      // 权限被拒 / 非安全上下文:走下面的降级路径
-    }
-    window.prompt(t('myBeads.colors.copyManual'), hex)
-  }, [toast, t])
+      window.prompt(t('myBeads.colors.copyManual'), hex)
+    },
+    [toast, t]
+  )
 
   // 首次加载后默认选中第一张个人色卡
   useEffect(() => {
     if (!selectedPaletteId && palettes.length > 0) setSelectedPaletteId(palettes[0].id)
-    if (selectedPaletteId && !palettes.some((p) => p.id === selectedPaletteId)) {
+    if (selectedPaletteId && !palettes.some(p => p.id === selectedPaletteId)) {
       setSelectedPaletteId(palettes[0]?.id || null)
     }
   }, [palettes, selectedPaletteId])
 
   // 错误 → toast(错误码稳定,文案走 i18n)
-  const errorText = useCallback((err) => {
-    const key = PALETTE_ERROR_KEY[err?.code]
-    const base = key ? t(key) : t('myBeads.errors.unknown')
-    return err?.detail ? `${base}(${err.detail})` : base
-  }, [t])
+  const errorText = useCallback(
+    err => {
+      const key = PALETTE_ERROR_KEY[err?.code]
+      const base = key ? t(key) : t('myBeads.errors.unknown')
+      return err?.detail ? `${base}(${err.detail})` : base
+    },
+    [t]
+  )
 
   useEffect(() => {
     if (!store.error) return
@@ -231,20 +264,23 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
     store.clearError()
   }, [store.error, toast, errorText, store])
 
-  const run = useCallback(async (fn, successKey, params) => {
-    setBusy(true)
-    try {
-      const res = await fn()
-      if (!res?.ok) {
-        if (res?.errors?.[0]) toast(errorText(res.errors[0]), 'error')
+  const run = useCallback(
+    async (fn, successKey, params) => {
+      setBusy(true)
+      try {
+        const res = await fn()
+        if (!res?.ok) {
+          if (res?.errors?.[0]) toast(errorText(res.errors[0]), 'error')
+          return res
+        }
+        if (successKey) toast(t(successKey, params), 'success')
         return res
+      } finally {
+        setBusy(false)
       }
-      if (successKey) toast(t(successKey, params), 'success')
-      return res
-    } finally {
-      setBusy(false)
-    }
-  }, [errorText, toast, t])
+    },
+    [errorText, toast, t]
+  )
 
   const scrollToDetail = () => {
     // jsdom 没有布局,scrollIntoView 也不一定存在
@@ -254,28 +290,39 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
   }
 
   // ── 色卡编辑 ───────────────────────────────────────────────
-  const openNewPalette = () => setEditingPalette({
-    id: null, name: '', brandName: '', seriesName: '', beadSizeMm: '', notes: '',
-  })
+  const openNewPalette = () =>
+    setEditingPalette({
+      id: null,
+      name: '',
+      brandName: '',
+      seriesName: '',
+      beadSizeMm: '',
+      notes: '',
+    })
 
-  const openEditPalette = (p) => setEditingPalette({
-    id: p.id,
-    name: p.name,
-    brandName: p.brandName || '',
-    seriesName: p.seriesName || '',
-    beadSizeMm: p.beadSizeMm ?? '',
-    notes: p.notes || '',
-  })
+  const openEditPalette = p =>
+    setEditingPalette({
+      id: p.id,
+      name: p.name,
+      brandName: p.brandName || '',
+      seriesName: p.seriesName || '',
+      beadSizeMm: p.beadSizeMm ?? '',
+      notes: p.notes || '',
+    })
 
   const savePalette = async () => {
     if (!editingPalette) return
     const validation = normalizePaletteInput(editingPalette)
-    if (!validation.ok) { toast(errorText(validation.errors[0]), 'error'); return }
+    if (!validation.ok) {
+      toast(errorText(validation.errors[0]), 'error')
+      return
+    }
     const res = await run(
-      () => (editingPalette.id
-        ? store.updatePalette(editingPalette.id, validation.palette)
-        : store.createPalette(validation.palette)),
-      'myBeads.saved',
+      () =>
+        editingPalette.id
+          ? store.updatePalette(editingPalette.id, validation.palette)
+          : store.createPalette(validation.palette),
+      'myBeads.saved'
     )
     if (res?.ok) {
       setEditingPalette(null)
@@ -290,7 +337,7 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
   // ── 删除色卡:若被作品引用,提供「保留 HEX / 重新指定色卡 / 取消」──
   const referencingWorks = useMemo(() => {
     if (confirmDelete?.kind !== 'palette') return []
-    return (works || []).filter((w) => w.paletteId === confirmDelete.id)
+    return (works || []).filter(w => w.paletteId === confirmDelete.id)
   }, [confirmDelete, works])
 
   const doDelete = async () => {
@@ -307,7 +354,7 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
   }
 
   /** 删除前把引用该色卡的作品重新指定到目标色卡(保留 canvasData 不变) */
-  const deletePaletteWithReassign = async (targetPaletteId) => {
+  const deletePaletteWithReassign = async targetPaletteId => {
     const target = confirmDelete
     if (target?.kind !== 'palette') return
     setConfirmDelete(null)
@@ -320,9 +367,12 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
       }
       // 有任何一件没改成功就停下:否则作品会指向一张已被删除的色卡
       if (reassigned < referencingWorks.length) {
-        toast(t('myBeads.palettes.reassignFailed', {
-          failed: referencingWorks.length - reassigned,
-        }), 'error')
+        toast(
+          t('myBeads.palettes.reassignFailed', {
+            failed: referencingWorks.length - reassigned,
+          }),
+          'error'
+        )
         return
       }
       const res = await store.deletePalette(target.id)
@@ -338,12 +388,20 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
 
   // 打开删除确认时重置「重新指定」目标
   // biome-ignore lint/correctness/useExhaustiveDependencies: 打开删除确认时重置目标,confirmDelete 只作触发信号
-  useEffect(() => { setReassignTargetId('') }, [confirmDelete])
+  useEffect(() => {
+    setReassignTargetId('')
+  }, [confirmDelete])
 
   // ── 颜色编辑 ───────────────────────────────────────────────
-  const openNewColor = () => setEditingColor({
-    id: null, code: '', name: '', hex: '#E53935', notes: '', source: DEFAULT_COLOR_SOURCE,
-  })
+  const openNewColor = () =>
+    setEditingColor({
+      id: null,
+      code: '',
+      name: '',
+      hex: '#E53935',
+      notes: '',
+      source: DEFAULT_COLOR_SOURCE,
+    })
 
   const saveColor = async () => {
     if (!editingColor || !selectedPalette) return
@@ -352,12 +410,16 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
       existingColors: siblings,
       ignoreId: editingColor.id,
     })
-    if (!validation.ok) { toast(errorText(validation.errors[0]), 'error'); return }
+    if (!validation.ok) {
+      toast(errorText(validation.errors[0]), 'error')
+      return
+    }
     const res = await run(
-      () => (editingColor.id
-        ? store.updateColor(editingColor.id, validation.color)
-        : store.addColor(selectedPalette.id, validation.color)),
-      'myBeads.saved',
+      () =>
+        editingColor.id
+          ? store.updateColor(editingColor.id, validation.color)
+          : store.addColor(selectedPalette.id, validation.color),
+      'myBeads.saved'
     )
     if (res?.ok) setEditingColor(null)
   }
@@ -376,7 +438,7 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
     URL.revokeObjectURL(url)
   }
 
-  const onColorFilePicked = async (e) => {
+  const onColorFilePicked = async e => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file || !selectedPalette) return
@@ -418,19 +480,16 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
   }
 
   // ── 复制内置色卡(替换 window.prompt)──────────────────────
-  const openCopyBuiltin = (builtin) => {
+  const openCopyBuiltin = builtin => {
     // 用户已经在目标区域动手,高亮提示的使命结束
     setHighlightBuiltin(false)
     setCopyTarget(builtin)
   }
 
-  const confirmCopyBuiltin = async (name) => {
+  const confirmCopyBuiltin = async name => {
     const builtin = copyTarget
     if (!builtin) return
-    const res = await run(
-      () => store.copyBuiltinPalette(builtin, name),
-      'myBeads.copied',
-    )
+    const res = await run(() => store.copyBuiltinPalette(builtin, name), 'myBeads.copied')
     if (!res?.ok) return // 失败时保持弹层打开,输入不丢
     setCopyTarget(null)
     setTab(TAB_PALETTES)
@@ -485,58 +544,66 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
   // 个人色卡增删后修正库存目标,避免指向已删除的色卡
   useEffect(() => {
     if (invKind !== 'user') return
-    if (!palettes.some((p) => p.id === invPaletteId)) {
+    if (!palettes.some(p => p.id === invPaletteId)) {
       setInvPaletteId(palettes[0]?.id || '')
     }
   }, [invKind, invPaletteId, palettes])
 
-  const changeInvSource = (next) => {
+  const changeInvSource = next => {
     setInvKind(next)
-    setInvPaletteId(next === 'builtin' ? 'perler' : (palettes[0]?.id || ''))
+    setInvPaletteId(next === 'builtin' ? 'perler' : palettes[0]?.id || '')
   }
 
-  const commitQuantity = useCallback(async (color, quantity, status, opts = {}) => {
-    const existing = store.inventoryByKey.get(color.key)
-    const res = await store.setInventory({
-      paletteKey: color.key,
-      paletteColorId: invKind === 'user' ? color.id : null,
-      quantity,
-      status,
-      notes: existing?.notes || '',
-    })
-    if (!res.ok && !opts.silent && res.errors?.[0]) toast(errorText(res.errors[0]), 'error')
-    return res
-  }, [store, invKind, toast, errorText])
+  const commitQuantity = useCallback(
+    async (color, quantity, status, opts = {}) => {
+      const existing = store.inventoryByKey.get(color.key)
+      const res = await store.setInventory({
+        paletteKey: color.key,
+        paletteColorId: invKind === 'user' ? color.id : null,
+        quantity,
+        status,
+        notes: existing?.notes || '',
+      })
+      if (!res.ok && !opts.silent && res.errors?.[0]) toast(errorText(res.errors[0]), 'error')
+      return res
+    },
+    [store, invKind, toast, errorText]
+  )
 
-  const clearInventory = useCallback(async (color, opts = {}) => {
-    const res = await store.removeInventory(color.key)
-    if (!res.ok && !opts.silent && res.errors?.[0]) toast(errorText(res.errors[0]), 'error')
-    return res
-  }, [store, toast, errorText])
+  const clearInventory = useCallback(
+    async (color, opts = {}) => {
+      const res = await store.removeInventory(color.key)
+      if (!res.ok && !opts.silent && res.errors?.[0]) toast(errorText(res.errors[0]), 'error')
+      return res
+    },
+    [store, toast, errorText]
+  )
 
-  const onBatchDone = useCallback(({ ok, failed, successKey }) => {
-    if (failed > 0) toast(t('myBeads.inventory.batchPartial', { ok, failed }), 'error')
-    else toast(t(successKey, { n: ok }), 'success')
-  }, [toast, t])
+  const onBatchDone = useCallback(
+    ({ ok, failed, successKey }) => {
+      if (failed > 0) toast(t('myBeads.inventory.batchPartial', { ok, failed }), 'error')
+      else toast(t(successKey, { n: ok }), 'success')
+    },
+    [toast, t]
+  )
 
   /**
    * 单行库存操作的即时回执。
    * 行内控件密集且小,没有回执时用户分不清「已保存」和「没点上」;
    * 移动端尤其明显(手指点击后界面除了小标签变化没有任何反馈)。
    */
-  const onInventoryFeedback = useCallback((kind, color, quantity) => {
-    if (kind === 'failed') {
-      toast(t('myBeads.inventory.feedback.failed'), 'error')
-      return
-    }
-    const key = kind === 'saved'
-      ? 'myBeads.inventory.feedback.saved'
-      : `myBeads.inventory.feedback.${kind}`
-    const params = kind === 'saved'
-      ? { code: color.code, n: quantity ?? 0 }
-      : { code: color.code }
-    toast(t(key, params), 'success')
-  }, [toast, t])
+  const onInventoryFeedback = useCallback(
+    (kind, color, quantity) => {
+      if (kind === 'failed') {
+        toast(t('myBeads.inventory.feedback.failed'), 'error')
+        return
+      }
+      const key = kind === 'saved' ? 'myBeads.inventory.feedback.saved' : `myBeads.inventory.feedback.${kind}`
+      const params = kind === 'saved' ? { code: color.code, n: quantity ?? 0 } : { code: color.code }
+      toast(t(key, params), 'success')
+    },
+    [toast, t]
+  )
 
   // ── 匹配 ───────────────────────────────────────────────────
   const [targetKind, setTargetKind] = useState('builtin')
@@ -545,7 +612,7 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
   // 个人色卡增删后修正匹配目标
   useEffect(() => {
     if (targetKind !== 'user') return
-    if (!palettes.some((p) => p.id === targetId)) {
+    if (!palettes.some(p => p.id === targetId)) {
       setTargetId(palettes[0]?.id || '')
     }
   }, [targetKind, targetId, palettes])
@@ -555,9 +622,12 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
     setTargetId(nextId)
   }
 
-  const applyMapping = (entries) => {
+  const applyMapping = entries => {
     const res = applyColorMapping(canvasData, entries)
-    if (!res.data) { toast(t('myBeads.match.noChange'), 'info'); return }
+    if (!res.data) {
+      toast(t('myBeads.match.noChange'), 'info')
+      return
+    }
     onApplyMapping?.(res.data)
     toast(t('myBeads.match.applied', { n: res.changed }), 'success')
     navigate('/')
@@ -580,7 +650,7 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
     toast(t('myBeads.backup.exported'), 'success')
   }
 
-  const onBackupFilePicked = async (e) => {
+  const onBackupFilePicked = async e => {
     const file = e.target.files?.[0]
     e.target.value = '' // 允许再次选择同一文件
     if (!file) return
@@ -609,12 +679,15 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
         toast(errorText(res.errors?.[0]), 'error')
         return
       }
-      toast(t('myBeads.backup.imported', {
-        palettes: plan.palettes.length,
-        colors: plan.colors.length,
-        inventory: plan.inventory.length,
-        skipped: plan.skipped.palettes + plan.skipped.colors + plan.skipped.inventory,
-      }), 'success')
+      toast(
+        t('myBeads.backup.imported', {
+          palettes: plan.palettes.length,
+          colors: plan.colors.length,
+          inventory: plan.inventory.length,
+          skipped: plan.skipped.palettes + plan.skipped.colors + plan.skipped.inventory,
+        }),
+        'success'
+      )
     } finally {
       setBusy(false)
     }
@@ -642,9 +715,7 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
     setTimeout(scrollToDetail, 0)
   }
 
-  const paletteColorCount = selectedPalette
-    ? (store.colorsByPalette.get(selectedPalette.id) || []).length
-    : 0
+  const paletteColorCount = selectedPalette ? (store.colorsByPalette.get(selectedPalette.id) || []).length : 0
 
   // 与个人中心同一套门禁:会话解析中不判定未登录(否则刷新时已登录用户被误踢);
   // 未登录跳独立登录页,带上回跳路径与原因,登录页据此展示「为什么需要登录」。
@@ -680,7 +751,12 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
         {store.mode === 'cloud' && store.pendingLocal > 0 && (
           <div className="my-beads-banner">
             <span>{t('myBeads.pendingLocal', { n: store.pendingLocal })}</span>
-            <button type="button" className="my-beads-btn secondary" disabled={busy} onClick={() => run(() => store.importLocal(), 'myBeads.imported')}>
+            <button
+              type="button"
+              className="my-beads-btn secondary"
+              disabled={busy}
+              onClick={() => run(() => store.importLocal(), 'myBeads.imported')}
+            >
               {t('myBeads.importLocal')}
             </button>
           </div>
@@ -698,17 +774,23 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
               className={tab === id ? 'active' : ''}
               onClick={() => setTab(id)}
             >
-              <Icon size={15} />{t(labelKey)}
+              <Icon size={15} />
+              {t(labelKey)}
             </button>
           ))}
         </nav>
         <p className="my-beads-tab-hint">
-          {t(TABS.find((x) => x.id === tab)?.hintKey || 'myBeads.tabHints.palettes')}
+          {t(TABS.find(x => x.id === tab)?.hintKey || 'myBeads.tabHints.palettes')}
         </p>
 
         {/* ═══ 我的色卡 ═══════════════════════════════════════ */}
         {tab === TAB_PALETTES && (
-          <div role="tabpanel" id={`my-beads-panel-${TAB_PALETTES}`} aria-labelledby={`my-beads-tab-${TAB_PALETTES}`} className="my-beads-panel">
+          <div
+            role="tabpanel"
+            id={`my-beads-panel-${TAB_PALETTES}`}
+            aria-labelledby={`my-beads-tab-${TAB_PALETTES}`}
+            className="my-beads-panel"
+          >
             <section className="my-beads-section">
               {/* 这里不再放「新建色卡」:内置色卡目录每张卡片都有「复制」按钮,
                   空状态里也有「创建自定义色卡」,再放一个顶栏按钮就是第三个入口,
@@ -741,7 +823,7 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
                 />
               ) : (
                 <div className="my-beads-palette-list">
-                  {palettes.map((p) => {
+                  {palettes.map(p => {
                     const count = (store.colorsByPalette.get(p.id) || []).length
                     return (
                       <button
@@ -782,15 +864,26 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
                   <div className="my-beads-section-head">
                     <h3>{selectedPalette.name}</h3>
                     <div className="my-beads-row-actions">
-                      <button type="button" className="my-beads-btn secondary" onClick={() => openEditPalette(selectedPalette)}>
-                        <Pencil size={14} />{t('myBeads.palettes.editInfo')}
+                      <button
+                        type="button"
+                        className="my-beads-btn secondary"
+                        onClick={() => openEditPalette(selectedPalette)}
+                      >
+                        <Pencil size={14} />
+                        {t('myBeads.palettes.editInfo')}
                       </button>
                       <button
                         type="button"
                         className="my-beads-icon-btn danger"
                         title={t('common.delete')}
                         aria-label={t('common.delete')}
-                        onClick={() => setConfirmDelete({ kind: 'palette', id: selectedPalette.id, name: selectedPalette.name })}
+                        onClick={() =>
+                          setConfirmDelete({
+                            kind: 'palette',
+                            id: selectedPalette.id,
+                            name: selectedPalette.name,
+                          })
+                        }
                       >
                         <Trash2 size={15} />
                       </button>
@@ -798,10 +891,26 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
                   </div>
 
                   <dl className="palette-meta">
-                    <div><dt>{t('myBeads.palettes.brandName')}</dt><dd>{selectedPalette.brandName || t('myBeads.unknown')}</dd></div>
-                    <div><dt>{t('myBeads.palettes.seriesName')}</dt><dd>{selectedPalette.seriesName || t('myBeads.unknown')}</dd></div>
-                    <div><dt>{t('myBeads.palettes.beadSize')}</dt><dd>{selectedPalette.beadSizeMm ? `${selectedPalette.beadSizeMm} mm` : t('myBeads.unknown')}</dd></div>
-                    <div><dt>{t('myBeads.colors.code')}</dt><dd>{t('myBeads.palettes.colorCount', { n: paletteColorCount })}</dd></div>
+                    <div>
+                      <dt>{t('myBeads.palettes.brandName')}</dt>
+                      <dd>{selectedPalette.brandName || t('myBeads.unknown')}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('myBeads.palettes.seriesName')}</dt>
+                      <dd>{selectedPalette.seriesName || t('myBeads.unknown')}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('myBeads.palettes.beadSize')}</dt>
+                      <dd>
+                        {selectedPalette.beadSizeMm
+                          ? `${selectedPalette.beadSizeMm} mm`
+                          : t('myBeads.unknown')}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t('myBeads.colors.code')}</dt>
+                      <dd>{t('myBeads.palettes.colorCount', { n: paletteColorCount })}</dd>
+                    </div>
                   </dl>
 
                   {/* 颜色列表支持按色号/名称/HEX 搜索 */}
@@ -810,13 +919,14 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
                       <Search size={14} />
                       <input
                         value={colorSearch}
-                        onChange={(e) => setColorSearch(e.target.value)}
+                        onChange={e => setColorSearch(e.target.value)}
                         placeholder={t('myBeads.colors.search')}
                         aria-label={t('myBeads.colors.search')}
                       />
                     </label>
                     <button type="button" className="my-beads-btn ghost" onClick={downloadColorTemplate}>
-                      <Download size={14} />{t('myBeads.colors.import.template')}
+                      <Download size={14} />
+                      {t('myBeads.colors.import.template')}
                     </button>
                     <button
                       type="button"
@@ -824,10 +934,12 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
                       disabled={busy}
                       onClick={() => colorFileRef.current?.click()}
                     >
-                      <Upload size={14} />{t('myBeads.colors.import.button')}
+                      <Upload size={14} />
+                      {t('myBeads.colors.import.button')}
                     </button>
                     <button type="button" className="my-beads-btn primary" onClick={openNewColor}>
-                      <Plus size={14} />{t('myBeads.colors.new')}
+                      <Plus size={14} />
+                      {t('myBeads.colors.new')}
                     </button>
                     <input
                       ref={colorFileRef}
@@ -840,11 +952,19 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
 
                   {/* 导入预览:先看清要写入什么、哪些行有问题,再决定 */}
                   {colorImport && (
-                    <div className="my-beads-import-preview" role="region" aria-label={t('myBeads.colors.import.previewTitle')}>
+                    <div
+                      className="my-beads-import-preview"
+                      role="region"
+                      aria-label={t('myBeads.colors.import.previewTitle')}
+                    >
                       <div className="my-beads-import-head">
                         <strong>{t('myBeads.colors.import.previewTitle')}</strong>
                         <span className="my-beads-hint small">{colorImport.filename}</span>
-                        <button type="button" className="my-beads-btn ghost" onClick={() => setColorImport(null)}>
+                        <button
+                          type="button"
+                          className="my-beads-btn ghost"
+                          onClick={() => setColorImport(null)}
+                        >
                           {t('common.cancel')}
                         </button>
                       </div>
@@ -856,7 +976,7 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
                       </p>
                       {colorImport.drafts.length > 0 && (
                         <ul className="my-beads-import-list">
-                          {colorImport.drafts.slice(0, 50).map((d) => (
+                          {colorImport.drafts.slice(0, 50).map(d => (
                             <li key={`${d.row}-${d.code}`}>
                               <span className="swatch" style={{ background: d.hex }} />
                               <code>{d.code}</code>
@@ -901,13 +1021,13 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
                     colors={filteredColors}
                     totalColors={paletteColorCount}
                     inventoryByKey={store.inventoryByKey}
-                    onEdit={(c) => setEditingColor({ ...c, source: c.source || DEFAULT_COLOR_SOURCE })}
-                    onDelete={(c) => setConfirmDelete({ kind: 'color', id: c.id, name: c.code })}
+                    onEdit={c => setEditingColor({ ...c, source: c.source || DEFAULT_COLOR_SOURCE })}
+                    onDelete={c => setConfirmDelete({ kind: 'color', id: c.id, name: c.code })}
                     onCopyHex={copyHex}
                     onAddFirst={openNewColor}
                     onImport={() => colorFileRef.current?.click()}
                     onClearSearch={() => setColorSearch('')}
-                    keyFor={(c) => paletteKeyForUser(selectedPalette.id, c.id)}
+                    keyFor={c => paletteKeyForUser(selectedPalette.id, c.id)}
                     t={t}
                   />
                 </div>
@@ -933,7 +1053,7 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
                   </div>
                 )}
                 <div className="my-beads-builtin-grid">
-                  {PALETTE_LIST.map((p) => (
+                  {PALETTE_LIST.map(p => (
                     <div key={p.id} className="my-beads-builtin-card">
                       <div>
                         <strong>{t(`palette.brand.${p.id}`)}</strong>
@@ -944,8 +1064,13 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
                       </div>
                       {/* 主行动:沿用站点的手作暖调橙色底(accent)填充,
                           在浅色卡片里是唯一实心按钮,一眼能认出「从这里开始」 */}
-                      <button type="button" className="my-beads-btn primary" onClick={() => openCopyBuiltin(p)}>
-                        <Copy size={14} />{t('myBeads.builtin.copy')}
+                      <button
+                        type="button"
+                        className="my-beads-btn primary"
+                        onClick={() => openCopyBuiltin(p)}
+                      >
+                        <Copy size={14} />
+                        {t('myBeads.builtin.copy')}
                       </button>
                     </div>
                   ))}
@@ -957,7 +1082,12 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
 
         {/* ═══ 我的库存 ═══════════════════════════════════════ */}
         {tab === TAB_INVENTORY && (
-          <div role="tabpanel" id={`my-beads-panel-${TAB_INVENTORY}`} aria-labelledby={`my-beads-tab-${TAB_INVENTORY}`} className="my-beads-panel">
+          <div
+            role="tabpanel"
+            id={`my-beads-panel-${TAB_INVENTORY}`}
+            aria-labelledby={`my-beads-tab-${TAB_INVENTORY}`}
+            className="my-beads-panel"
+          >
             <InventoryWorkspace
               palettes={{ builtin: PALETTE_LIST, user: palettes }}
               colorsByPalette={store.colorsByPalette}
@@ -968,7 +1098,10 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
               onPaletteChange={setInvPaletteId}
               onCopyBuiltin={focusBuiltinDirectory}
               onNewPalette={openNewPalette}
-              onGoPaletteColors={() => { setTab(TAB_PALETTES); setSelectedPaletteId(invPaletteId) }}
+              onGoPaletteColors={() => {
+                setTab(TAB_PALETTES)
+                setSelectedPaletteId(invPaletteId)
+              }}
               onCommitQuantity={commitQuantity}
               onClearRecord={(color, opts) => {
                 // 批量清除逐条静默执行;单行清除走确认框(与「缺货」明确区分)
@@ -985,7 +1118,12 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
 
         {/* ═══ 图纸匹配 ═══════════════════════════════════════ */}
         {tab === TAB_MATCH && (
-          <div role="tabpanel" id={`my-beads-panel-${TAB_MATCH}`} aria-labelledby={`my-beads-tab-${TAB_MATCH}`} className="my-beads-panel">
+          <div
+            role="tabpanel"
+            id={`my-beads-panel-${TAB_MATCH}`}
+            aria-labelledby={`my-beads-tab-${TAB_MATCH}`}
+            className="my-beads-panel"
+          >
             <MatchWorkspace
               canvasData={canvasData}
               builtinPalettes={PALETTE_LIST}
@@ -996,8 +1134,15 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
               targetId={targetId}
               onSourceChange={changeMatchTarget}
               onBackToCanvas={() => navigate('/')}
-              onGoManageColors={() => { setTab(TAB_PALETTES); setSelectedPaletteId(targetId) }}
-              onGoInventory={() => { setInvKind('user'); setInvPaletteId(targetId); setTab(TAB_INVENTORY) }}
+              onGoManageColors={() => {
+                setTab(TAB_PALETTES)
+                setSelectedPaletteId(targetId)
+              }}
+              onGoInventory={() => {
+                setInvKind('user')
+                setInvPaletteId(targetId)
+                setTab(TAB_INVENTORY)
+              }}
               onCopyBuiltin={focusBuiltinDirectory}
               onNewPalette={openNewPalette}
               onApply={applyMapping}
@@ -1010,7 +1155,8 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
         {store.mode === 'local' && (
           <div className="my-beads-backup">
             <button type="button" className="my-beads-btn ghost" onClick={exportBackupFile}>
-              <Download size={14} />{t('myBeads.backup.export')}
+              <Download size={14} />
+              {t('myBeads.backup.export')}
             </button>
             <button
               type="button"
@@ -1018,7 +1164,8 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
               disabled={busy}
               onClick={() => fileInputRef.current?.click()}
             >
-              <Upload size={14} />{t('myBeads.backup.import')}
+              <Upload size={14} />
+              {t('myBeads.backup.import')}
             </button>
             <input
               ref={fileInputRef}
@@ -1033,160 +1180,209 @@ export default function MyBeadsPage({ user, authLoading, canvasData, onApplyMapp
       </div>
 
       {/* ── 色卡新建 / 编辑 ───────────────────────────────── */}
-      {editingPalette && createPortal(
-        <PaletteSetupDialog
-          value={editingPalette}
-          palettes={palettes}
-          busy={busy}
-          dialogRef={paletteDialogRef}
-          dialogProps={paletteDialogProps}
-          onChange={setEditingPalette}
-          onCancel={() => setEditingPalette(null)}
-          onSave={savePalette}
-        />,
-        document.body,
-      )}
+      {editingPalette &&
+        createPortal(
+          <PaletteSetupDialog
+            value={editingPalette}
+            palettes={palettes}
+            busy={busy}
+            dialogRef={paletteDialogRef}
+            dialogProps={paletteDialogProps}
+            onChange={setEditingPalette}
+            onCancel={() => setEditingPalette(null)}
+            onSave={savePalette}
+          />,
+          document.body
+        )}
 
       {/* ── 复制内置色卡 ──────────────────────────────────── */}
-      {copyTarget && createPortal(
-        <CopyBuiltinPaletteDialog
-          builtin={copyTarget}
-          busy={busy}
-          dialogRef={copyDialogRef}
-          dialogProps={copyDialogProps}
-          onCancel={() => setCopyTarget(null)}
-          onConfirm={confirmCopyBuiltin}
-        />,
-        document.body,
-      )}
+      {copyTarget &&
+        createPortal(
+          <CopyBuiltinPaletteDialog
+            builtin={copyTarget}
+            busy={busy}
+            dialogRef={copyDialogRef}
+            dialogProps={copyDialogProps}
+            onCancel={() => setCopyTarget(null)}
+            onConfirm={confirmCopyBuiltin}
+          />,
+          document.body
+        )}
 
       {/* ── 颜色编辑 ─────────────────────────────────────── */}
-      {editingColor && createPortal(
-        <div className="my-beads-modal-overlay">
-          <div className="my-beads-modal" ref={colorDialogRef} {...colorDialogProps} onClick={(e) => e.stopPropagation()}>
-            <h3>{editingColor.id ? t('myBeads.colors.editTitle') : t('myBeads.colors.newTitle')}</h3>
-            <label>
-              <span>{t('myBeads.colors.code')} *</span>
-              <input
-                value={editingColor.code}
-                maxLength={MAX_COLOR_CODE}
-                onChange={(e) => setEditingColor({ ...editingColor, code: e.target.value })}
-                placeholder="A1"
-              />
-            </label>
-            <label>
-              <span>{t('myBeads.colors.name')}</span>
-              <input
-                value={editingColor.name || ''}
-                onChange={(e) => setEditingColor({ ...editingColor, name: e.target.value })}
-              />
-            </label>
-            <label>
-              <span>{t('myBeads.colors.hex')} *</span>
-              <div className="my-beads-hex-row">
+      {editingColor &&
+        createPortal(
+          <div className="my-beads-modal-overlay">
+            <div
+              className="my-beads-modal"
+              ref={colorDialogRef}
+              {...colorDialogProps}
+              onClick={e => e.stopPropagation()}
+            >
+              <h3>{editingColor.id ? t('myBeads.colors.editTitle') : t('myBeads.colors.newTitle')}</h3>
+              <label>
+                <span>{t('myBeads.colors.code')} *</span>
                 <input
-                  value={editingColor.hex}
-                  onChange={(e) => setEditingColor({ ...editingColor, hex: e.target.value })}
-                  placeholder="#RRGGBB"
+                  value={editingColor.code}
+                  maxLength={MAX_COLOR_CODE}
+                  onChange={e => setEditingColor({ ...editingColor, code: e.target.value })}
+                  placeholder="A1"
                 />
-                <span className="swatch big" style={{ background: normalizeColorInput(editingColor).ok ? editingColor.hex : 'transparent' }} />
+              </label>
+              <label>
+                <span>{t('myBeads.colors.name')}</span>
+                <input
+                  value={editingColor.name || ''}
+                  onChange={e => setEditingColor({ ...editingColor, name: e.target.value })}
+                />
+              </label>
+              <label>
+                <span>{t('myBeads.colors.hex')} *</span>
+                <div className="my-beads-hex-row">
+                  <input
+                    value={editingColor.hex}
+                    onChange={e => setEditingColor({ ...editingColor, hex: e.target.value })}
+                    placeholder="#RRGGBB"
+                  />
+                  <span
+                    className="swatch big"
+                    style={{
+                      background: normalizeColorInput(editingColor).ok ? editingColor.hex : 'transparent',
+                    }}
+                  />
+                </div>
+              </label>
+              <label>
+                <span>{t('myBeads.colors.notes')}</span>
+                <input
+                  value={editingColor.notes || ''}
+                  onChange={e => setEditingColor({ ...editingColor, notes: e.target.value })}
+                />
+              </label>
+              <label>
+                <span>{t('myBeads.colors.source')}</span>
+                <select
+                  value={editingColor.source || DEFAULT_COLOR_SOURCE}
+                  onChange={e => setEditingColor({ ...editingColor, source: e.target.value })}
+                >
+                  {Object.values(COLOR_SOURCES).map(s => (
+                    <option key={s} value={s}>
+                      {t(`myBeads.colors.sources.${s}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="my-beads-modal-actions">
+                <button type="button" className="my-beads-btn ghost" onClick={() => setEditingColor(null)}>
+                  {t('common.cancel')}
+                </button>
+                <button type="button" className="my-beads-btn primary" disabled={busy} onClick={saveColor}>
+                  {t('common.save')}
+                </button>
               </div>
-            </label>
-            <label>
-              <span>{t('myBeads.colors.notes')}</span>
-              <input
-                value={editingColor.notes || ''}
-                onChange={(e) => setEditingColor({ ...editingColor, notes: e.target.value })}
-              />
-            </label>
-            <label>
-              <span>{t('myBeads.colors.source')}</span>
-              <select
-                value={editingColor.source || DEFAULT_COLOR_SOURCE}
-                onChange={(e) => setEditingColor({ ...editingColor, source: e.target.value })}
-              >
-                {Object.values(COLOR_SOURCES).map((s) => (
-                  <option key={s} value={s}>{t(`myBeads.colors.sources.${s}`)}</option>
-                ))}
-              </select>
-            </label>
-            <div className="my-beads-modal-actions">
-              <button type="button" className="my-beads-btn ghost" onClick={() => setEditingColor(null)}>{t('common.cancel')}</button>
-              <button type="button" className="my-beads-btn primary" disabled={busy} onClick={saveColor}>{t('common.save')}</button>
             </div>
-          </div>
-        </div>,
-        document.body,
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* ── 删除确认(色卡 / 颜色 / 库存记录)───────────────── */}
-      {confirmDelete && createPortal(
-        <div className="my-beads-modal-overlay">
-          <div className="my-beads-modal confirm" ref={deleteDialogRef} {...deleteDialogProps} onClick={(e) => e.stopPropagation()}>
-            <AlertTriangle size={20} className="warn-icon" />
-            <h3>
-              {confirmDelete.kind === 'palette' ? t('myBeads.palettes.deleteTitle')
-                : confirmDelete.kind === 'color' ? t('myBeads.colors.deleteTitle')
-                  : t('myBeads.inventory.clearRecord')}
-            </h3>
-            <p>
-              {confirmDelete.kind === 'inventory'
-                ? t('myBeads.inventory.clearConfirm', { code: confirmDelete.name })
-                : t('myBeads.deleteBody', { name: confirmDelete.name })}
-            </p>
-            {confirmDelete.kind !== 'inventory' && (
-              <p className="my-beads-hint small">{t('myBeads.deleteKeepCanvas')}</p>
-            )}
+      {confirmDelete &&
+        createPortal(
+          <div className="my-beads-modal-overlay">
+            <div
+              className="my-beads-modal confirm"
+              ref={deleteDialogRef}
+              {...deleteDialogProps}
+              onClick={e => e.stopPropagation()}
+            >
+              <AlertTriangle size={20} className="warn-icon" />
+              <h3>
+                {confirmDelete.kind === 'palette'
+                  ? t('myBeads.palettes.deleteTitle')
+                  : confirmDelete.kind === 'color'
+                    ? t('myBeads.colors.deleteTitle')
+                    : t('myBeads.inventory.clearRecord')}
+              </h3>
+              <p>
+                {confirmDelete.kind === 'inventory'
+                  ? t('myBeads.inventory.clearConfirm', { code: confirmDelete.name })
+                  : t('myBeads.deleteBody', { name: confirmDelete.name })}
+              </p>
+              {confirmDelete.kind !== 'inventory' && (
+                <p className="my-beads-hint small">{t('myBeads.deleteKeepCanvas')}</p>
+              )}
 
-            {confirmDelete.kind === 'palette' && referencingWorks.length > 0 && (
-              <div className="my-beads-reassign">
-                <p className="my-beads-hint small">
-                  {t('myBeads.palettes.referencedBy', { n: referencingWorks.length })}
-                </p>
-                <label>
-                  <span>{t('myBeads.palettes.reassignTo')}</span>
-                  <select
-                    value={reassignTargetId}
-                    onChange={(e) => setReassignTargetId(e.target.value)}
-                    aria-label={t('myBeads.palettes.reassignTo')}
-                  >
-                    <option value="">{t('myBeads.palettes.keepHex')}</option>
-                    {palettes.filter((p) => p.id !== confirmDelete.id).map((p) => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </select>
-                </label>
-                {reassignTargetId && (
-                  <button
-                    type="button"
-                    className="my-beads-btn primary"
-                    disabled={busy}
-                    onClick={() => deletePaletteWithReassign(reassignTargetId)}
-                  >
-                    {t('myBeads.palettes.reassignAndDelete', { n: referencingWorks.length })}
-                  </button>
-                )}
+              {confirmDelete.kind === 'palette' && referencingWorks.length > 0 && (
+                <div className="my-beads-reassign">
+                  <p className="my-beads-hint small">
+                    {t('myBeads.palettes.referencedBy', { n: referencingWorks.length })}
+                  </p>
+                  <label>
+                    <span>{t('myBeads.palettes.reassignTo')}</span>
+                    <select
+                      value={reassignTargetId}
+                      onChange={e => setReassignTargetId(e.target.value)}
+                      aria-label={t('myBeads.palettes.reassignTo')}
+                    >
+                      <option value="">{t('myBeads.palettes.keepHex')}</option>
+                      {palettes
+                        .filter(p => p.id !== confirmDelete.id)
+                        .map(p => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  {reassignTargetId && (
+                    <button
+                      type="button"
+                      className="my-beads-btn primary"
+                      disabled={busy}
+                      onClick={() => deletePaletteWithReassign(reassignTargetId)}
+                    >
+                      {t('myBeads.palettes.reassignAndDelete', { n: referencingWorks.length })}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="my-beads-modal-actions">
+                <button
+                  type="button"
+                  className="my-beads-btn ghost"
+                  autoFocus
+                  onClick={() => setConfirmDelete(null)}
+                >
+                  {t('common.cancel')}
+                </button>
+                <button type="button" className="my-beads-btn danger" onClick={doDelete}>
+                  {confirmDelete.kind === 'inventory'
+                    ? t('myBeads.inventory.clearConfirmYes')
+                    : t('common.delete')}
+                </button>
               </div>
-            )}
-
-            <div className="my-beads-modal-actions">
-              <button type="button" className="my-beads-btn ghost" autoFocus onClick={() => setConfirmDelete(null)}>{t('common.cancel')}</button>
-              <button type="button" className="my-beads-btn danger" onClick={doDelete}>
-                {confirmDelete.kind === 'inventory' ? t('myBeads.inventory.clearConfirmYes') : t('common.delete')}
-              </button>
             </div>
-          </div>
-        </div>,
-        document.body,
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   )
 }
 
 /** 颜色列表(色卡详情内复用;含库存标记、来源徽章、复制 HEX 与编辑/删除) */
 function ColorList({
-  colors, totalColors, inventoryByKey, onEdit, onDelete, onCopyHex,
-  onAddFirst, onImport, onClearSearch, keyFor, t,
+  colors,
+  totalColors,
+  inventoryByKey,
+  onEdit,
+  onDelete,
+  onCopyHex,
+  onAddFirst,
+  onImport,
+  onClearSearch,
+  keyFor,
+  t,
 }) {
   if (!colors || colors.length === 0) {
     // 区分「这张色卡本来就没有颜色」与「搜索无结果」—— 后者不能提示去添加颜色
@@ -1206,10 +1402,12 @@ function ColorList({
         <p className="my-beads-hint small">{t('myBeads.colors.empty')}</p>
         <div className="empty-actions">
           <button type="button" className="my-beads-btn primary" onClick={onAddFirst}>
-            <Plus size={14} />{t('myBeads.palettes.addColorFirst')}
+            <Plus size={14} />
+            {t('myBeads.palettes.addColorFirst')}
           </button>
           <button type="button" className="my-beads-btn secondary" onClick={onImport}>
-            <Upload size={14} />{t('myBeads.palettes.importColors')}
+            <Upload size={14} />
+            {t('myBeads.palettes.importColors')}
           </button>
         </div>
       </div>
@@ -1217,7 +1415,7 @@ function ColorList({
   }
   return (
     <ul className="my-beads-color-list">
-      {colors.map((c) => {
+      {colors.map(c => {
         const rec = inventoryByKey.get(keyFor(c))
         const source = c.source || DEFAULT_COLOR_SOURCE
         return (
@@ -1246,10 +1444,22 @@ function ColorList({
               >
                 <ClipboardCopy size={14} />
               </button>
-              <button type="button" className="my-beads-icon-btn" title={t('common.edit')} aria-label={t('common.edit')} onClick={() => onEdit(c)}>
+              <button
+                type="button"
+                className="my-beads-icon-btn"
+                title={t('common.edit')}
+                aria-label={t('common.edit')}
+                onClick={() => onEdit(c)}
+              >
                 <Pencil size={14} />
               </button>
-              <button type="button" className="my-beads-icon-btn danger" title={t('common.delete')} aria-label={t('common.delete')} onClick={() => onDelete(c)}>
+              <button
+                type="button"
+                className="my-beads-icon-btn danger"
+                title={t('common.delete')}
+                aria-label={t('common.delete')}
+                onClick={() => onDelete(c)}
+              >
                 <Trash2 size={14} />
               </button>
             </div>

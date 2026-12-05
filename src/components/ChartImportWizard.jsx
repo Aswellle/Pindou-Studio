@@ -16,7 +16,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ImagePlus, Wand2, AlertTriangle, CheckCircle2, Eye, Save, RotateCcw, Eraser, History, Maximize } from 'lucide-react'
+import {
+  ImagePlus,
+  Wand2,
+  AlertTriangle,
+  CheckCircle2,
+  Eye,
+  Save,
+  RotateCcw,
+  Eraser,
+  History,
+  Maximize,
+} from 'lucide-react'
 import { useChartImport } from '../hooks/useChartImport'
 import { getPalette, PALETTE_LIST } from '../data/palettes'
 import { projectToImportWork } from '../services/project/importProject'
@@ -39,7 +50,23 @@ function hexFor(value) {
 export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
   const { t } = useTranslation()
   const toast = useToast()
-  const { image, detection, fileError, busy, sessionId, restored, imageBlob, quad, originalImage, applyPerspective, clearPerspective, loadFile, applyManualBounds, build, reset } = useChartImport()
+  const {
+    image,
+    detection,
+    fileError,
+    busy,
+    sessionId,
+    restored,
+    imageBlob,
+    quad,
+    originalImage,
+    applyPerspective,
+    clearPerspective,
+    loadFile,
+    applyManualBounds,
+    build,
+    reset,
+  } = useChartImport()
 
   const [cols, setCols] = useState(29)
   const [rows, setRows] = useState(29)
@@ -195,10 +222,13 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
   }, [result, selected])
 
   /* ── 交互 ────────────────────────────────────────────── */
-  const handleFile = useCallback(async (file) => {
-    if (!file) return
-    await loadFile(file)
-  }, [loadFile])
+  const handleFile = useCallback(
+    async file => {
+      if (!file) return
+      await loadFile(file)
+    },
+    [loadFile]
+  )
 
   // 参数或逐格修正变化后,把会话写回 IndexedDB(防抖)。
   // 用防抖而不是每次点击都写:连续改十几格会产生几十次写入,
@@ -236,24 +266,33 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
   }, [sessionId, imageBlob, image, cols, rows, paletteId, removeBackground, detection, overrides])
 
   // 卸载补写:只在确实有未落盘改动时执行一次
-  useEffect(() => () => {
-    const pending = pendingSessionRef.current
-    if (pending) saveSession(pending)
-  }, [])
+  useEffect(
+    () => () => {
+      const pending = pendingSessionRef.current
+      if (pending) saveSession(pending)
+    },
+    []
+  )
 
-  const handleDrop = (e) => {
+  const handleDrop = e => {
     e.preventDefault()
     handleFile(e.dataTransfer?.files?.[0])
   }
 
-  const handleResultClick = (e) => {
+  const handleResultClick = e => {
     if (!result?.ok) return
     const canvas = resultCanvasRef.current
     const w = result.project.grid.width
     const h = result.project.grid.height
     // 预览是 object-fit:contain 的非等比缩放,必须按内容区换算;
     // 点在外侧留白里返回 null,不改当前选中格
-    const p = clientToCanvasPoint(e.clientX, e.clientY, canvas.getBoundingClientRect(), canvas.width, canvas.height)
+    const p = clientToCanvasPoint(
+      e.clientX,
+      e.clientY,
+      canvas.getBoundingClientRect(),
+      canvas.width,
+      canvas.height
+    )
     if (!p) return
     const x = Math.floor((p.x / canvas.width) * w)
     const y = Math.floor((p.y / canvas.height) * h)
@@ -261,7 +300,7 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
     setSelected({ x, y })
   }
 
-  const toImagePoint = (e) => {
+  const toImagePoint = e => {
     const canvas = sourceCanvasRef.current
     // 原图预览同样是 contain 布局:拖框起点落在留白里时夹到最近的边缘,
     // 否则用户从图边外侧开始拖会整个失效;终点也夹住,避免拖出图片后边界为负
@@ -271,11 +310,11 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
       canvas.getBoundingClientRect(),
       canvas.width,
       canvas.height,
-      { clamp: true },
+      { clamp: true }
     )
   }
 
-  const handleSourcePointerDown = (e) => {
+  const handleSourcePointerDown = e => {
     if (!image) return
     // 角点模式:单击记录一个角,不进入拖拽。两种模式互斥 ——
     // 同时响应会让「点第四个角」变成一次零面积拖拽,把刚点的角当成边界起点。
@@ -308,7 +347,7 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
     setDragRect({ x: dragStartRef.current.x, y: dragStartRef.current.y, w: 0, h: 0 })
   }
 
-  const handleSourcePointerMove = (e) => {
+  const handleSourcePointerMove = e => {
     if (cornerMode) return // 角点模式不追踪拖拽
     const start = dragStartRef.current
     if (!start) return
@@ -338,14 +377,14 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
     })
   }
 
-  const setOverride = (value) => {
+  const setOverride = value => {
     if (!selected) return
-    setOverrides((prev) => ({ ...prev, [`${selected.x},${selected.y}`]: value }))
+    setOverrides(prev => ({ ...prev, [`${selected.x},${selected.y}`]: value }))
   }
 
   const clearOverride = () => {
     if (!selected) return
-    setOverrides((prev) => {
+    setOverrides(prev => {
       const next = { ...prev }
       delete next[`${selected.x},${selected.y}`]
       return next
@@ -375,21 +414,22 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
     onLoadProject(result.project)
   }
 
-  const selectedHex = selected && result?.ok
-    ? hexFor(result.project.grid.cells[selected.y]?.[selected.x])
-    : null
+  const selectedHex =
+    selected && result?.ok ? hexFor(result.project.grid.cells[selected.y]?.[selected.x]) : null
 
   /* ── 渲染 ────────────────────────────────────────────── */
   if (!image) {
     return (
       <section
         className="chart-drop"
-        onDragOver={(e) => e.preventDefault()}
+        onDragOver={e => e.preventDefault()}
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
         role="button"
         tabIndex={0}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click() }}
+        onKeyDown={e => {
+          if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click()
+        }}
         aria-label={t('chartImport.chooseImage')}
       >
         <input
@@ -397,7 +437,7 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
           type="file"
           accept="image/*,.heic,.heif,application/pdf,.pdf"
           className="chart-file-input"
-          onChange={(e) => {
+          onChange={e => {
             const file = e.target.files?.[0]
             e.target.value = ''
             handleFile(file)
@@ -437,13 +477,17 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
       {lowConfidence && (
         <div className="chart-banner warning" role="status">
           <AlertTriangle size={16} />
-          <span>{t('chartImport.lowConfidence', { confidence: Math.round((detection.confidence || 0) * 100) })}</span>
+          <span>
+            {t('chartImport.lowConfidence', { confidence: Math.round((detection.confidence || 0) * 100) })}
+          </span>
         </div>
       )}
       {!detectFailed && !lowConfidence && result?.ok && (
         <div className="chart-banner ok" role="status">
           <CheckCircle2 size={16} />
-          <span>{t('chartImport.detected', { cols: result.project.grid.width, rows: result.project.grid.height })}</span>
+          <span>
+            {t('chartImport.detected', { cols: result.project.grid.width, rows: result.project.grid.height })}
+          </span>
         </div>
       )}
 
@@ -456,7 +500,7 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
             min={2}
             max={CHART_MAX_DIMENSION}
             value={cols}
-            onChange={(e) => setCols(Number(e.target.value))}
+            onChange={e => setCols(Number(e.target.value))}
           />
         </label>
         <label className="chart-field">
@@ -466,14 +510,16 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
             min={2}
             max={CHART_MAX_DIMENSION}
             value={rows}
-            onChange={(e) => setRows(Number(e.target.value))}
+            onChange={e => setRows(Number(e.target.value))}
           />
         </label>
         <label className="chart-field">
           <span>{t('chartImport.palette')}</span>
-          <select value={paletteId} onChange={(e) => setPaletteId(e.target.value)}>
-            {PALETTE_LIST.map((p) => (
-              <option key={p.id} value={p.id}>{p.nameZh || p.name}</option>
+          <select value={paletteId} onChange={e => setPaletteId(e.target.value)}>
+            {PALETTE_LIST.map(p => (
+              <option key={p.id} value={p.id}>
+                {p.nameZh || p.name}
+              </option>
             ))}
           </select>
         </label>
@@ -481,7 +527,7 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
           <input
             type="checkbox"
             checked={removeBackground}
-            onChange={(e) => setRemoveBackground(e.target.checked)}
+            onChange={e => setRemoveBackground(e.target.checked)}
           />
           <span>{t('chartImport.removeBackground')}</span>
         </label>
@@ -496,7 +542,10 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
           <button
             type="button"
             className="chart-perspective-btn"
-            onClick={() => { setCorners([]); setCornerMode(true) }}
+            onClick={() => {
+              setCorners([])
+              setCornerMode(true)
+            }}
             disabled={!originalImage}
           >
             <Maximize size={14} aria-hidden="true" />
@@ -511,7 +560,10 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
             <button
               type="button"
               className="chart-perspective-btn ghost"
-              onClick={() => { setCorners([]); setCornerMode(false) }}
+              onClick={() => {
+                setCorners([])
+                setCornerMode(false)
+              }}
             >
               {t('common.cancel')}
             </button>
@@ -526,7 +578,9 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
             <button
               type="button"
               className="chart-perspective-btn ghost"
-              onClick={() => { clearPerspective() }}
+              onClick={() => {
+                clearPerspective()
+              }}
             >
               {t('chartImport.perspectiveReset')}
             </button>
@@ -550,11 +604,7 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
         <figure className="chart-preview">
           <figcaption>{t('chartImport.resultPreview')}</figcaption>
           {result?.ok ? (
-            <canvas
-              ref={resultCanvasRef}
-              className="chart-result-canvas"
-              onClick={handleResultClick}
-            />
+            <canvas ref={resultCanvasRef} className="chart-result-canvas" onClick={handleResultClick} />
           ) : (
             <div className="chart-result-empty">
               <AlertTriangle size={16} />
@@ -567,10 +617,24 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
       {/* 统计 */}
       {result?.ok && (
         <dl className="chart-stats">
-          <div><dt>{t('chartImport.size')}</dt><dd>{result.project.grid.width} × {result.project.grid.height}</dd></div>
-          <div><dt>{t('chartImport.colors')}</dt><dd>{result.stats.colorCount}</dd></div>
-          <div><dt>{t('chartImport.beads')}</dt><dd>{result.stats.beadCount}</dd></div>
-          <div><dt>{t('chartImport.blanks')}</dt><dd>{result.stats.blankCount}</dd></div>
+          <div>
+            <dt>{t('chartImport.size')}</dt>
+            <dd>
+              {result.project.grid.width} × {result.project.grid.height}
+            </dd>
+          </div>
+          <div>
+            <dt>{t('chartImport.colors')}</dt>
+            <dd>{result.stats.colorCount}</dd>
+          </div>
+          <div>
+            <dt>{t('chartImport.beads')}</dt>
+            <dd>{result.stats.beadCount}</dd>
+          </div>
+          <div>
+            <dt>{t('chartImport.blanks')}</dt>
+            <dd>{result.stats.blankCount}</dd>
+          </div>
           <div className={result.stats.uncertainCount > 0 ? 'warn' : ''}>
             <dt>{t('chartImport.uncertain')}</dt>
             <dd>{result.stats.uncertainCount}</dd>
@@ -596,14 +660,16 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
             <>
               <div className="chart-correction-actions">
                 <button type="button" className="chart-btn ghost" onClick={() => setOverride(null)}>
-                  <Eraser size={14} />{t('chartImport.markBlank')}
+                  <Eraser size={14} />
+                  {t('chartImport.markBlank')}
                 </button>
                 <button type="button" className="chart-btn ghost" onClick={clearOverride}>
-                  <RotateCcw size={14} />{t('chartImport.restoreAuto')}
+                  <RotateCcw size={14} />
+                  {t('chartImport.restoreAuto')}
                 </button>
               </div>
               <div className="chart-swatches" role="listbox" aria-label={t('chartImport.pickColor')}>
-                {palette.colors.map((c) => (
+                {palette.colors.map(c => (
                   <button
                     key={c.id}
                     type="button"
@@ -625,17 +691,18 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
         <button
           type="button"
           className="chart-btn ghost"
-          onClick={() => { reset(); setOverrides({}); setSelected(null); setRestoredFromHistory(false) }}
+          onClick={() => {
+            reset()
+            setOverrides({})
+            setSelected(null)
+            setRestoredFromHistory(false)
+          }}
         >
           {t('chartImport.reselect')}
         </button>
-        <button
-          type="button"
-          className="chart-btn secondary"
-          onClick={handleLoad}
-          disabled={!result?.ok}
-        >
-          <Eye size={15} />{t('chartImport.loadToCanvas')}
+        <button type="button" className="chart-btn secondary" onClick={handleLoad} disabled={!result?.ok}>
+          <Eye size={15} />
+          {t('chartImport.loadToCanvas')}
         </button>
         {onSaveProject && (
           <button

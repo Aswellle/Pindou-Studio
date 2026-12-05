@@ -116,30 +116,33 @@ export default function ImportPage({ onLoadProject, onSaveProject }) {
     setSelectedIndex(0)
   }, [])
 
-  const handleFile = useCallback((file) => {
-    if (!file) return
-    const gate = checkImportFile(file)
-    if (gate) {
-      setProjects([])
-      setErrors([{ code: gate }])
-      setFileName(file.name || '')
-      return
-    }
-    setReading(true)
-    const reader = new FileReader()
-    reader.onload = () => {
-      setReading(false)
-      handleText(String(reader.result || ''), file.name)
-    }
-    reader.onerror = () => {
-      setReading(false)
-      setProjects([])
-      setErrors([{ code: 'fileReadError' }])
-    }
-    reader.readAsText(file)
-  }, [handleText])
+  const handleFile = useCallback(
+    file => {
+      if (!file) return
+      const gate = checkImportFile(file)
+      if (gate) {
+        setProjects([])
+        setErrors([{ code: gate }])
+        setFileName(file.name || '')
+        return
+      }
+      setReading(true)
+      const reader = new FileReader()
+      reader.onload = () => {
+        setReading(false)
+        handleText(String(reader.result || ''), file.name)
+      }
+      reader.onerror = () => {
+        setReading(false)
+        setProjects([])
+        setErrors([{ code: 'fileReadError' }])
+      }
+      reader.readAsText(file)
+    },
+    [handleText]
+  )
 
-  const handleDrop = (e) => {
+  const handleDrop = e => {
     e.preventDefault()
     handleFile(e.dataTransfer?.files?.[0])
   }
@@ -167,7 +170,7 @@ export default function ImportPage({ onLoadProject, onSaveProject }) {
     onLoadProject(selected)
   }
 
-  const errorText = (e) => {
+  const errorText = e => {
     const key = ERROR_KEY[e?.code]
     const base = key ? t(key) : t('importPage.errors.unknown')
     return e?.detail ? `${base}(${e.detail})` : base
@@ -223,128 +226,169 @@ export default function ImportPage({ onLoadProject, onSaveProject }) {
           <ChartImportWizard onLoadProject={onLoadProject} onSaveProject={onSaveProject} />
         ) : (
           <>
-        {/* ── 选择文件 ─────────────────────────────────────── */}
-        <section
-          className="import-drop"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={handleDrop}
-          onClick={() => fileInputRef.current?.click()}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click() }}
-          aria-label={t('importPage.chooseFile')}
-        >
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            className="import-file-input"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              handleFile(file)
-            }}
-          />
-          <Upload size={28} className="import-drop-icon" />
-          <span className="import-drop-main">{t('importPage.chooseFile')}</span>
-          <span className="import-drop-hint">
-            {t('importPage.dropHint', { size: Math.round(MAX_IMPORT_BYTES / 1024 / 1024) })}
-          </span>
-          {fileName && <span className="import-file-name"><FileText size={14} />{fileName}</span>}
-          {reading && <span className="import-reading">{t('common.loading')}</span>}
-        </section>
+            {/* ── 选择文件 ─────────────────────────────────────── */}
+            <section
+              className="import-drop"
+              onDragOver={e => e.preventDefault()}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click()
+              }}
+              aria-label={t('importPage.chooseFile')}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="import-file-input"
+                onChange={e => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  handleFile(file)
+                }}
+              />
+              <Upload size={28} className="import-drop-icon" />
+              <span className="import-drop-main">{t('importPage.chooseFile')}</span>
+              <span className="import-drop-hint">
+                {t('importPage.dropHint', { size: Math.round(MAX_IMPORT_BYTES / 1024 / 1024) })}
+              </span>
+              {fileName && (
+                <span className="import-file-name">
+                  <FileText size={14} />
+                  {fileName}
+                </span>
+              )}
+              {reading && <span className="import-reading">{t('common.loading')}</span>}
+            </section>
 
-        {/* ── 错误 ─────────────────────────────────────────── */}
-        {errors.length > 0 && (
-          <section className="import-errors" role="alert">
-            <div className="import-errors-head">
-              <AlertTriangle size={16} />
-              <strong>{t('importPage.failedTitle')}</strong>
-            </div>
-            <ul>
-              {visibleErrors.map((e, i) => (
-                <li key={`${e.code}-${e.index ?? i}-${i}`}>
-                  {e.index ? `#${e.index} ` : ''}{errorText(e)}
-                </li>
-              ))}
-            </ul>
-            {hiddenErrorCount > 0 && (
-              <p className="import-errors-more">{t('importPage.moreErrors', { n: hiddenErrorCount })}</p>
-            )}
-            <p className="import-errors-hint">{t('importPage.failedHint')}</p>
-          </section>
-        )}
-
-        {/* ── 预览 ─────────────────────────────────────────── */}
-        {selected && (
-          <section className="import-preview">
-            <div className="import-preview-head">
-              <CheckCircle2 size={16} className="import-ok-icon" />
-              <strong>{t('importPage.previewTitle')}</strong>
-              {projects.length > 1 && (
-                <select
-                  className="import-picker"
-                  value={selectedIndex}
-                  onChange={(e) => setSelectedIndex(Number(e.target.value))}
-                >
-                  {projects.map((p, i) => (
-                    <option key={i} value={i}>{p.name || `#${i + 1}`}</option>
+            {/* ── 错误 ─────────────────────────────────────────── */}
+            {errors.length > 0 && (
+              <section className="import-errors" role="alert">
+                <div className="import-errors-head">
+                  <AlertTriangle size={16} />
+                  <strong>{t('importPage.failedTitle')}</strong>
+                </div>
+                <ul>
+                  {visibleErrors.map((e, i) => (
+                    <li key={`${e.code}-${e.index ?? i}-${i}`}>
+                      {e.index ? `#${e.index} ` : ''}
+                      {errorText(e)}
+                    </li>
                   ))}
-                </select>
-              )}
-            </div>
+                </ul>
+                {hiddenErrorCount > 0 && (
+                  <p className="import-errors-more">{t('importPage.moreErrors', { n: hiddenErrorCount })}</p>
+                )}
+                <p className="import-errors-hint">{t('importPage.failedHint')}</p>
+              </section>
+            )}
 
-            <div className="import-preview-body">
-              <div className="import-thumb">
-                <ThumbnailCanvas
-                  pattern={selected.grid.cells}
-                  gridWidth={selected.grid.width}
-                  gridHeight={selected.grid.height}
-                />
-              </div>
-              <dl className="import-meta">
-                <div><dt>{t('importPage.name')}</dt><dd>{selected.name || t('importPage.unnamed')}</dd></div>
-                <div><dt>{t('importPage.size')}</dt><dd>{selected.grid.width} × {selected.grid.height}</dd></div>
-                <div><dt>{t('importPage.colors')}</dt><dd>{stats?.colorCount ?? 0}</dd></div>
-                <div><dt>{t('importPage.beads')}</dt><dd>{stats?.totalBeads ?? 0}</dd></div>
-                {/* 色卡与来源都按用户认识的说法显示:此前直接打印 paletteId 与
+            {/* ── 预览 ─────────────────────────────────────────── */}
+            {selected && (
+              <section className="import-preview">
+                <div className="import-preview-head">
+                  <CheckCircle2 size={16} className="import-ok-icon" />
+                  <strong>{t('importPage.previewTitle')}</strong>
+                  {projects.length > 1 && (
+                    <select
+                      className="import-picker"
+                      value={selectedIndex}
+                      onChange={e => setSelectedIndex(Number(e.target.value))}
+                    >
+                      {projects.map((p, i) => (
+                        <option key={i} value={i}>
+                          {p.name || `#${i + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div className="import-preview-body">
+                  <div className="import-thumb">
+                    <ThumbnailCanvas
+                      pattern={selected.grid.cells}
+                      gridWidth={selected.grid.width}
+                      gridHeight={selected.grid.height}
+                    />
+                  </div>
+                  <dl className="import-meta">
+                    <div>
+                      <dt>{t('importPage.name')}</dt>
+                      <dd>{selected.name || t('importPage.unnamed')}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('importPage.size')}</dt>
+                      <dd>
+                        {selected.grid.width} × {selected.grid.height}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t('importPage.colors')}</dt>
+                      <dd>{stats?.colorCount ?? 0}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('importPage.beads')}</dt>
+                      <dd>{stats?.totalBeads ?? 0}</dd>
+                    </div>
+                    {/* 色卡与来源都按用户认识的说法显示:此前直接打印 paletteId 与
                     source.kind 的内部枚举(perler / native-file),对用户是乱码。 */}
-                <div>
-                  <dt>{t('importPage.palette')}</dt>
-                  <dd>{t(`palette.brand.${selected.palette?.paletteId || 'perler'}`, selected.palette?.paletteId || 'perler')}</dd>
+                    <div>
+                      <dt>{t('importPage.palette')}</dt>
+                      <dd>
+                        {t(
+                          `palette.brand.${selected.palette?.paletteId || 'perler'}`,
+                          selected.palette?.paletteId || 'perler'
+                        )}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t('importPage.source')}</dt>
+                      <dd>
+                        {t(
+                          `importPage.sourceKinds.${selected.source?.kind || 'native-file'}`,
+                          selected.source?.kind || '—'
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
                 </div>
-                <div>
-                  <dt>{t('importPage.source')}</dt>
-                  <dd>{t(`importPage.sourceKinds.${selected.source?.kind || 'native-file'}`, selected.source?.kind || '—')}</dd>
+
+                <div className="import-actions">
+                  <button type="button" className="import-btn ghost" onClick={reset}>
+                    {t('importPage.reselect')}
+                  </button>
+                  <button type="button" className="import-btn secondary" onClick={handleLoad}>
+                    <Eye size={15} />
+                    {t('importPage.loadToCanvas')}
+                  </button>
+                  {onSaveProject && (
+                    <button
+                      type="button"
+                      className="import-btn primary"
+                      onClick={handleSave}
+                      disabled={saving}
+                    >
+                      <Save size={15} />
+                      {saving ? t('common.loading') : t('importPage.saveAsWork')}
+                    </button>
+                  )}
                 </div>
-              </dl>
-            </div>
 
-            <div className="import-actions">
-              <button type="button" className="import-btn ghost" onClick={reset}>
-                {t('importPage.reselect')}
-              </button>
-              <button type="button" className="import-btn secondary" onClick={handleLoad}>
-                <Eye size={15} />{t('importPage.loadToCanvas')}
-              </button>
-              {onSaveProject && (
-                <button type="button" className="import-btn primary" onClick={handleSave} disabled={saving}>
-                  <Save size={15} />{saving ? t('common.loading') : t('importPage.saveAsWork')}
-                </button>
-              )}
-            </div>
+                {/* 落点如实说明:云端可用时进 works 表(RLS 仅本人),否则只在本机 */}
+                <p className="import-storage-hint">{t('importPage.storageHint')}</p>
+              </section>
+            )}
 
-            {/* 落点如实说明:云端可用时进 works 表(RLS 仅本人),否则只在本机 */}
-            <p className="import-storage-hint">{t('importPage.storageHint')}</p>
-          </section>
-        )}
-
-        {/* ── 格式说明 ─────────────────────────────────────── */}
-        <section className="import-format">
-          <h2>{t('importPage.formatTitle')}</h2>
-          <p>{t('importPage.formatBody')}</p>
-          <p className="import-format-note">{t('importPage.formatNote')}</p>
-        </section>
+            {/* ── 格式说明 ─────────────────────────────────────── */}
+            <section className="import-format">
+              <h2>{t('importPage.formatTitle')}</h2>
+              <p>{t('importPage.formatBody')}</p>
+              <p className="import-format-note">{t('importPage.formatNote')}</p>
+            </section>
           </>
         )}
       </div>
