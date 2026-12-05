@@ -44,7 +44,7 @@
     "recharts": "^3.10.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.15",
+    "@biomejs/biome": "^2.6.9",
     "@napi-rs/canvas": "^1.0.13",
     "@tailwindcss/postcss": "^4.2.2",
     "@testing-library/react": "^16.3.2",
