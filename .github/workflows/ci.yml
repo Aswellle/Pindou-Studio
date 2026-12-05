@@ -23,6 +23,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          # 格式棘轮要拿事件基线(PR 基点 / 推送前的提交)算出「本次改了哪些文件」,需要完整历史
+          fetch-depth: 0
 
       - uses: actions/setup-node@v7
         with:
@@ -32,6 +35,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
         timeout-minutes: 10
+
+      - name: Lint
+        run: npm run lint
+
+      # 仓库里还有不少历史文件没按 biome.json 排版,不做一次性全仓重排:
+      # 只要求本次改动碰到的文件符合格式,欠账随日常修改逐步消化,只减不增。
+      - name: Check formatting of changed files
+        run: node scripts/check-format-changed.mjs --base "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD~1' }}
 
       - name: Run tests
         run: npm run test:run

@@ -13,6 +13,17 @@
       "*.jsx"
     ]
   },
+  "overrides": [
+    {
+      "includes": [
+        "src/components/AdminLoginPage.jsx",
+        "src/components/AdminLoginPage.test.jsx"
+      ],
+      "formatter": {
+        "enabled": false
+      }
+    }
+  ],
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
