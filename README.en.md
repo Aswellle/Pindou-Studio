@@ -194,6 +194,8 @@ npm run test:ui          # Vitest browser UI
 npm run check-i18n       # verify all 4 locale files share the same keys and interpolation vars
 npm run check-migrations # verify Supabase migrations: unique versions + balanced $$
 npm run lint             # Biome static analysis
+npm run check:build-secrets  # scan the build output for leaked server secrets (run npm run build first)
+npm run csp:audit -- --base http://localhost:4173  # check the Report-Only CSP in a real browser (run npm run preview first)
 
 npx vitest run src/utils/imageGuard.test.js   # run a single test file
 ```

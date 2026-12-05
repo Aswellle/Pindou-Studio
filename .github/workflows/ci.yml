@@ -60,6 +60,44 @@ jobs:
       - name: Verify generated fonts CSS in sync
         run: git diff --exit-code -- src/styles/fonts-all.css || (echo "::error::src/styles/fonts-all.css 与生成器输出不一致,请重新运行 node scripts/generate-fonts-css.js 并提交"; exit 1)
 
+  # ── CSP 审计:Report-Only 策略必须与代码保持一致 ──────────────
+  #
+  # vercel.json 里的 Content-Security-Policy-Report-Only 是将来要强制执行的那一份。
+  # 这里起本地 preview,用真实浏览器逐条路由(含「生成图纸 → 导出」交互流程)加载,
+  # 确认策略之下没有违规:新增外部主机、内联脚本或 Blob fetch 而没同步策略时在这里拦下。
+  # 与 build-and-test 分开成 job:失败时一眼看出是策略漂移,也不拖慢 IndexNow 链路。
+  # 纯本地模式构建,不需要任何云端凭据。
+  csp-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+        timeout-minutes: 10
+
+      - name: Build
+        run: npm run build
+        timeout-minutes: 10
+
+      - name: Start preview
+        run: |
+          npx vite preview --port 4173 --strictPort > preview.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://localhost:4173/; then echo "preview ready"; exit 0; fi
+            sleep 1
+          done
+          echo "::error::本地 preview 未在 30 秒内就绪"; cat preview.log; exit 1
+
+      - name: Audit the Report-Only CSP against real pages
+        run: npm run csp:audit -- --base http://localhost:4173
+
   # ── IndexNow:通知 Bing / Yandex / Seznam / Naver ────────────
   #
   # 只在本仓库推 main 且上面全部通过后执行。Bing 指南要求 URL 新增 / 内容更新 /

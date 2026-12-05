@@ -248,6 +248,14 @@
           "value": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
         },
         {
+          "key": "Content-Security-Policy-Report-Only",
+          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'sha256-8PGA4RiJptY3Bjq80P4OgneUEnjmh7PiHuD5kGgTYQE=' 'sha256-0mrFuC5MfGZjTuA2+VjxOJX9uDSXHAC43CKZuxesMm4=' 'sha256-oNJ5lgXSq8h4ugGkHik+TL9pHG3qb59a6IV2biVt8vU=' 'wasm-unsafe-eval' https://challenges.cloudflare.com; script-src-attr 'unsafe-hashes' 'sha256-LSSwJ1s37jWCALh7eI6Pxigr4zJ0+4OvAbOzB1lUnGM=' 'sha256-OEwFvzvR9Prj1gbdtj8Dhqm6kahEA4LXvpfCgjHMI9M='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://gccrwnepwtpcsiqowzro.supabase.co; font-src 'self' data:; connect-src 'self' blob: https://gccrwnepwtpcsiqowzro.supabase.co wss://gccrwnepwtpcsiqowzro.supabase.co https://challenges.cloudflare.com https://vitals.vercel-insights.com; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com; manifest-src 'self'"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "geolocation=(), payment=(), usb=(), midi=(), browsing-topics=()"
+        },
+        {
           "key": "X-Content-Type-Options",
           "value": "nosniff"
         },

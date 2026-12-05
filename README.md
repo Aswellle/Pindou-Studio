@@ -194,6 +194,8 @@ npm run test:ui          # Vitest 浏览器 UI
 npm run check-i18n       # 校验 4 个语言文件键集与插值变量一致
 npm run check-migrations # 校验 Supabase 迁移:版本号唯一 + $$ 配对
 npm run lint             # Biome 静态检查
+npm run check:build-secrets  # 扫描构建产物,确认服务端密钥没有进包(先 npm run build)
+npm run csp:audit -- --base http://localhost:4173  # 用真实浏览器核对 Report-Only CSP(先 npm run preview)
 
 npx vitest run src/utils/imageGuard.test.js   # 运行单个测试文件
 ```
