@@ -27,12 +27,28 @@ beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
   // jsdom 无 canvas:缩略图直绘不崩即可
   const ctx = {
-    fillStyle: '', strokeStyle: '', lineWidth: 1,
-    fillRect: () => {}, strokeRect: () => {}, beginPath: () => {}, closePath: () => {},
-    moveTo: () => {}, lineTo: () => {}, stroke: () => {}, clearRect: () => {},
-    fillText: () => {}, arc: () => {}, fill: () => {}, save: () => {}, restore: () => {},
-    clip: () => {}, translate: () => {}, scale: () => {}, drawImage: () => {},
-    setTransform: () => {}, createRadialGradient: () => ({ addColorStop: () => {} }),
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    fillRect: () => {},
+    strokeRect: () => {},
+    beginPath: () => {},
+    closePath: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
+    stroke: () => {},
+    clearRect: () => {},
+    fillText: () => {},
+    arc: () => {},
+    fill: () => {},
+    save: () => {},
+    restore: () => {},
+    clip: () => {},
+    translate: () => {},
+    scale: () => {},
+    drawImage: () => {},
+    setTransform: () => {},
+    createRadialGradient: () => ({ addColorStop: () => {} }),
     getImageData: () => ({ data: new Uint8ClampedArray(4) }),
   }
   HTMLCanvasElement.prototype.getContext = () => ctx
@@ -52,16 +68,18 @@ const CANVAS = [
 // supabase 被 mock 为 null,传 user 也不会切到云端仓库 —— 各用例仍在本地模式下跑
 const MOCK_USER = { id: 'user-1', email: 'test@example.com', nickname: '测试用户' }
 
-const setup = (props = {}) => render(
-  <MemoryRouter initialEntries={['/my/beads']}>
-    <Routes>
-      <Route path="/my/beads" element={
-        <MyBeadsPage user={MOCK_USER} canvasData={CANVAS} onApplyMapping={vi.fn()} {...props} />
-      } />
-      <Route path="/login" element={<div>login-marker</div>} />
-    </Routes>
-  </MemoryRouter>
-)
+const setup = (props = {}) =>
+  render(
+    <MemoryRouter initialEntries={['/my/beads']}>
+      <Routes>
+        <Route
+          path="/my/beads"
+          element={<MyBeadsPage user={MOCK_USER} canvasData={CANVAS} onApplyMapping={vi.fn()} {...props} />}
+        />
+        <Route path="/login" element={<div>login-marker</div>} />
+      </Routes>
+    </MemoryRouter>
+  )
 
 describe('MyBeadsPage · 色卡管理(本地模式)', () => {
   it('未登录跳转登录页并带上守卫原因,不渲染页面内容', () => {
@@ -91,7 +109,9 @@ describe('MyBeadsPage · 色卡管理(本地模式)', () => {
 
     fireEvent.click(screen.getByText('新建自定义色卡'))
     const dialog = document.querySelector('.my-beads-modal')
-    fireEvent.change(within(dialog).getByPlaceholderText('例如：我的 5mm 拼豆'), { target: { value: '测试色卡' } })
+    fireEvent.change(within(dialog).getByPlaceholderText('例如：我的 5mm 拼豆'), {
+      target: { value: '测试色卡' },
+    })
     fireEvent.click(within(dialog).getByText('保存'))
 
     await waitFor(() => {
@@ -165,10 +185,13 @@ describe('MyBeadsPage · 色卡管理(本地模式)', () => {
     }
   })
 
-  it('复制成功后出现后续操作面板,可直达库存并自动选中副本', async () => {    const { container } = setup()
+  it('复制成功后出现后续操作面板,可直达库存并自动选中副本', async () => {
+    const { container } = setup()
     await waitFor(() => expect(container.querySelector('.my-beads-inner')).toBeTruthy())
 
-    fireEvent.click(within(container.querySelector('.my-beads-builtin-grid')).getAllByText('复制为我的色卡')[0])
+    fireEvent.click(
+      within(container.querySelector('.my-beads-builtin-grid')).getAllByText('复制为我的色卡')[0]
+    )
     const dialog = await waitFor(() => document.querySelector('.my-beads-modal.copy-builtin'))
     fireEvent.click(within(dialog).getByText('复制为我的色卡'))
 
@@ -183,7 +206,7 @@ describe('MyBeadsPage · 色卡管理(本地模式)', () => {
     await waitFor(() => expect(container.querySelector('.my-beads-inv-list')).toBeTruthy())
     // 库存页已切到「我的色卡」并选中新副本
     expect(container.querySelector('.picker-palette select').value).toBe(
-      JSON.parse(localStorage.getItem('personal-beads-v1')).palettes[0].id,
+      JSON.parse(localStorage.getItem('personal-beads-v1')).palettes[0].id
     )
   })
 
@@ -191,7 +214,9 @@ describe('MyBeadsPage · 色卡管理(本地模式)', () => {
     const { container } = setup()
     await waitFor(() => expect(container.querySelector('.my-beads-inner')).toBeTruthy())
 
-    fireEvent.click(within(container.querySelector('.my-beads-builtin-grid')).getAllByText('复制为我的色卡')[0])
+    fireEvent.click(
+      within(container.querySelector('.my-beads-builtin-grid')).getAllByText('复制为我的色卡')[0]
+    )
     const dialog = await waitFor(() => document.querySelector('.my-beads-modal.copy-builtin'))
     fireEvent.click(within(dialog).getByText('取消'))
 
@@ -213,15 +238,24 @@ describe('MyBeadsPage · 色卡管理(本地模式)', () => {
   })
 
   it('编辑旧色卡时,不在预设里的品牌与豆径以自定义回显且不丢失', async () => {
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [{
-        id: 'pal-1', name: '旧色卡', brandName: '某小众牌子', seriesName: '手作系列',
-        beadSizeMm: 3.2, notes: '',
-      }],
-      colors: [],
-      inventory: [],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [
+          {
+            id: 'pal-1',
+            name: '旧色卡',
+            brandName: '某小众牌子',
+            seriesName: '手作系列',
+            beadSizeMm: 3.2,
+            notes: '',
+          },
+        ],
+        colors: [],
+        inventory: [],
+      })
+    )
     const { container } = setup()
     await waitFor(() => expect(container.querySelector('.my-beads-palette-card')).toBeTruthy())
 
@@ -247,7 +281,9 @@ describe('MyBeadsPage · 色卡管理(本地模式)', () => {
     await waitFor(() => expect(container.querySelector('.my-beads-inner')).toBeTruthy())
     fireEvent.click(screen.getByText('新建自定义色卡'))
     const dialog = document.querySelector('.my-beads-modal')
-    fireEvent.change(within(dialog).getByPlaceholderText('例如：我的 5mm 拼豆'), { target: { value: '怪尺寸' } })
+    fireEvent.change(within(dialog).getByPlaceholderText('例如：我的 5mm 拼豆'), {
+      target: { value: '怪尺寸' },
+    })
 
     const selects = dialog.querySelectorAll('select')
     fireEvent.change(selects[2], { target: { value: '__custom__' } })
@@ -269,7 +305,9 @@ describe('MyBeadsPage · 色卡管理(本地模式)', () => {
     await waitFor(() => expect(container.querySelector('.my-beads-inner')).toBeTruthy())
     fireEvent.click(screen.getByText('新建自定义色卡'))
     const dialog = document.querySelector('.my-beads-modal')
-    fireEvent.change(within(dialog).getByPlaceholderText('例如：我的 5mm 拼豆'), { target: { value: '预设测试' } })
+    fireEvent.change(within(dialog).getByPlaceholderText('例如：我的 5mm 拼豆'), {
+      target: { value: '预设测试' },
+    })
 
     // 品牌下拉选 Perler;豆径下拉选 5mm
     const selects = dialog.querySelectorAll('select')
@@ -289,7 +327,9 @@ describe('MyBeadsPage · 色卡管理(本地模式)', () => {
     await waitFor(() => expect(container.querySelector('.my-beads-inner')).toBeTruthy())
     fireEvent.click(screen.getByText('新建自定义色卡'))
     const dialog = document.querySelector('.my-beads-modal')
-    fireEvent.change(within(dialog).getByPlaceholderText('例如：我的 5mm 拼豆'), { target: { value: '待删' } })
+    fireEvent.change(within(dialog).getByPlaceholderText('例如：我的 5mm 拼豆'), {
+      target: { value: '待删' },
+    })
     fireEvent.click(within(dialog).getByText('保存'))
     await waitFor(() => expect(container.querySelector('.my-beads-palette-detail')).toBeTruthy())
 
@@ -314,15 +354,38 @@ describe('MyBeadsPage · 色卡管理(本地模式)', () => {
   })
 
   it('颜色搜索:按色号/名称/HEX 过滤,无结果给空态并可清空', async () => {
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [{ id: 'pal-1', name: '测试色卡', brandName: '', seriesName: '', beadSizeMm: null, notes: '' }],
-      colors: [
-        { id: 'c1', paletteId: 'pal-1', code: 'A1', name: '白色', hex: '#FFFFFF', notes: '', sortOrder: 0, source: 'factory' },
-        { id: 'c2', paletteId: 'pal-1', code: 'B2', name: '黑色', hex: '#000000', notes: '', sortOrder: 1, source: 'factory' },
-      ],
-      inventory: [],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [
+          { id: 'pal-1', name: '测试色卡', brandName: '', seriesName: '', beadSizeMm: null, notes: '' },
+        ],
+        colors: [
+          {
+            id: 'c1',
+            paletteId: 'pal-1',
+            code: 'A1',
+            name: '白色',
+            hex: '#FFFFFF',
+            notes: '',
+            sortOrder: 0,
+            source: 'factory',
+          },
+          {
+            id: 'c2',
+            paletteId: 'pal-1',
+            code: 'B2',
+            name: '黑色',
+            hex: '#000000',
+            notes: '',
+            sortOrder: 1,
+            source: 'factory',
+          },
+        ],
+        inventory: [],
+      })
+    )
     const { container } = setup()
     await waitFor(() => expect(container.querySelector('.my-beads-color-row')).toBeTruthy())
     expect(container.querySelectorAll('.my-beads-color-row')).toHaveLength(2)
@@ -345,12 +408,17 @@ describe('MyBeadsPage · 色卡管理(本地模式)', () => {
   })
 
   it('空色卡给「添加第一种颜色」与「批量导入」两个入口', async () => {
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [{ id: 'pal-1', name: '空色卡', brandName: '', seriesName: '', beadSizeMm: null, notes: '' }],
-      colors: [],
-      inventory: [],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [
+          { id: 'pal-1', name: '空色卡', brandName: '', seriesName: '', beadSizeMm: null, notes: '' },
+        ],
+        colors: [],
+        inventory: [],
+      })
+    )
     const { container } = setup()
     const empty = await waitFor(() => {
       const el = container.querySelector('.my-beads-empty-inline')
@@ -366,7 +434,9 @@ describe('MyBeadsPage · 色卡管理(本地模式)', () => {
     await waitFor(() => expect(container.querySelector('.my-beads-inner')).toBeTruthy())
     fireEvent.click(screen.getByText('新建自定义色卡'))
     let dialog = document.querySelector('.my-beads-modal')
-    fireEvent.change(within(dialog).getByPlaceholderText('例如：我的 5mm 拼豆'), { target: { value: '来源测试' } })
+    fireEvent.change(within(dialog).getByPlaceholderText('例如：我的 5mm 拼豆'), {
+      target: { value: '来源测试' },
+    })
     fireEvent.click(within(dialog).getByText('保存'))
     await waitFor(() => expect(container.querySelector('.my-beads-palette-detail')).toBeTruthy())
 
@@ -388,12 +458,17 @@ describe('MyBeadsPage · 色卡管理(本地模式)', () => {
   it('复制 HEX 写入剪贴板并提示', async () => {
     const writeText = vi.fn().mockResolvedValue()
     Object.assign(navigator, { clipboard: { writeText } })
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [{ id: 'pal-1', name: 'P', brandName: '', seriesName: '', beadSizeMm: null, notes: '' }],
-      colors: [{ id: 'c1', paletteId: 'pal-1', code: 'A1', name: '', hex: '#ABCDEF', notes: '', sortOrder: 0 }],
-      inventory: [],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [{ id: 'pal-1', name: 'P', brandName: '', seriesName: '', beadSizeMm: null, notes: '' }],
+        colors: [
+          { id: 'c1', paletteId: 'pal-1', code: 'A1', name: '', hex: '#ABCDEF', notes: '', sortOrder: 0 },
+        ],
+        inventory: [],
+      })
+    )
     const { container } = setup()
     await waitFor(() => expect(container.querySelector('.my-beads-color-row')).toBeTruthy())
 
@@ -420,7 +495,9 @@ describe('MyBeadsPage · 库存', () => {
     const firstQty = container.querySelector('.qty-input')
     fireEvent.change(firstQty, { target: { value: '25' } })
     // 草稿阶段不写库(规格 §5.4)
-    expect(JSON.parse(localStorage.getItem('personal-beads-v1') || '{"inventory":[]}').inventory).toHaveLength(0)
+    expect(
+      JSON.parse(localStorage.getItem('personal-beads-v1') || '{"inventory":[]}').inventory
+    ).toHaveLength(0)
 
     fireEvent.blur(firstQty)
     await waitFor(() => {
@@ -514,13 +591,25 @@ describe('MyBeadsPage · 库存', () => {
   })
 
   it('状态筛选:只看未记录 / 缺货', async () => {
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [],
-      colors: [],
-      // 只给第一个内置颜色记库存,其余保持未记录
-      inventory: [{ id: 'i1', paletteKey: 'builtin:perler:P01', paletteColorId: null, quantity: 100, status: 'owned', notes: '' }],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [],
+        colors: [],
+        // 只给第一个内置颜色记库存,其余保持未记录
+        inventory: [
+          {
+            id: 'i1',
+            paletteKey: 'builtin:perler:P01',
+            paletteColorId: null,
+            quantity: 100,
+            status: 'owned',
+            notes: '',
+          },
+        ],
+      })
+    )
     const { container } = setup()
     await openInventory(container)
 
@@ -567,19 +656,31 @@ describe('MyBeadsPage · 库存', () => {
     await waitFor(() => {
       const stored = JSON.parse(localStorage.getItem('personal-beads-v1'))
       expect(stored.inventory).toHaveLength(2)
-      expect(stored.inventory.every((i) => i.quantity === 42)).toBe(true)
+      expect(stored.inventory.every(i => i.quantity === 42)).toBe(true)
     })
     // 批量完成后清空选择
     await waitFor(() => expect(container.querySelector('.my-beads-batch')).toBeNull())
   })
 
   it('批量清除记录:移除库存行但不删颜色', async () => {
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [],
-      colors: [],
-      inventory: [{ id: 'i1', paletteKey: 'builtin:perler:P01', paletteColorId: null, quantity: 5, status: 'owned', notes: '' }],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [],
+        colors: [],
+        inventory: [
+          {
+            id: 'i1',
+            paletteKey: 'builtin:perler:P01',
+            paletteColorId: null,
+            quantity: 5,
+            status: 'owned',
+            notes: '',
+          },
+        ],
+      })
+    )
     const { container } = setup()
     await openInventory(container)
 
@@ -622,12 +723,24 @@ describe('MyBeadsPage · 库存', () => {
   })
 
   it('单行「清除库存记录」走确认框,确认后才删除', async () => {
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [],
-      colors: [],
-      inventory: [{ id: 'i1', paletteKey: 'builtin:perler:P01', paletteColorId: null, quantity: 5, status: 'owned', notes: '' }],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [],
+        colors: [],
+        inventory: [
+          {
+            id: 'i1',
+            paletteKey: 'builtin:perler:P01',
+            paletteColorId: null,
+            quantity: 5,
+            status: 'owned',
+            notes: '',
+          },
+        ],
+      })
+    )
     const { container } = setup()
     await openInventory(container)
 
@@ -734,9 +847,12 @@ describe('MyBeadsPage · 库存', () => {
     })
 
     // 4 秒高亮退场后,横幅仍然在(固定显示,不随高亮一起消失)
-    await waitFor(() => {
-      expect(container.querySelector('.my-beads-builtin.highlighted')).toBeNull()
-    }, { timeout: 8000 })
+    await waitFor(
+      () => {
+        expect(container.querySelector('.my-beads-builtin.highlighted')).toBeNull()
+      },
+      { timeout: 8000 }
+    )
     expect(container.querySelector('.my-beads-builtin-hint')).toBeTruthy()
 
     // × 关闭后横幅连同占位一起消失,并写入关闭标记
@@ -776,12 +892,15 @@ describe('MyBeadsPage · 备份', () => {
 
   it('导入备份合并数据,重复 id 被跳过', async () => {
     // 现有 1 张色卡
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [{ id: 'pal-1', name: '原有', brandName: '', seriesName: '', beadSizeMm: null, notes: '' }],
-      colors: [],
-      inventory: [],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [{ id: 'pal-1', name: '原有', brandName: '', seriesName: '', beadSizeMm: null, notes: '' }],
+        colors: [],
+        inventory: [],
+      })
+    )
     const { container } = setup()
     await waitFor(() => expect(container.querySelector('.my-beads-inner')).toBeTruthy())
 
@@ -792,7 +911,9 @@ describe('MyBeadsPage · 备份', () => {
         { id: 'pal-1', name: '重复' },
         { id: 'pal-2', name: '导入的' },
       ],
-      colors: [{ id: 'col-9', paletteId: 'pal-2', code: 'Z9', name: '', hex: '#00FF00', notes: '', sortOrder: 0 }],
+      colors: [
+        { id: 'col-9', paletteId: 'pal-2', code: 'Z9', name: '', hex: '#00FF00', notes: '', sortOrder: 0 },
+      ],
       inventory: [],
     }
     const file = new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' })
@@ -803,19 +924,22 @@ describe('MyBeadsPage · 备份', () => {
 
     await waitFor(() => {
       const stored = JSON.parse(localStorage.getItem('personal-beads-v1'))
-      expect(stored.palettes.map((p) => p.id).sort()).toEqual(['pal-1', 'pal-2'])
-      expect(stored.palettes.find((p) => p.id === 'pal-1').name).toBe('原有')
+      expect(stored.palettes.map(p => p.id).sort()).toEqual(['pal-1', 'pal-2'])
+      expect(stored.palettes.find(p => p.id === 'pal-1').name).toBe('原有')
       expect(stored.colors).toHaveLength(1)
     })
   })
 
   it('非法备份文件被拒绝,现有数据不变', async () => {
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [{ id: 'pal-1', name: '原有', brandName: '', seriesName: '', beadSizeMm: null, notes: '' }],
-      colors: [],
-      inventory: [],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [{ id: 'pal-1', name: '原有', brandName: '', seriesName: '', beadSizeMm: null, notes: '' }],
+        colors: [],
+        inventory: [],
+      })
+    )
     const { container } = setup()
     await waitFor(() => expect(container.querySelector('.my-beads-inner')).toBeTruthy())
 
@@ -833,12 +957,28 @@ describe('MyBeadsPage · 备份', () => {
 
 describe('MyBeadsPage · 批量颜色导入(CSV / JSON)', () => {
   function seedPalette() {
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [{ id: 'pal-1', name: '导入目标', brandName: '', seriesName: '', beadSizeMm: null, notes: '' }],
-      colors: [{ id: 'c0', paletteId: 'pal-1', code: 'A1', name: '', hex: '#FFFFFF', notes: '', sortOrder: 0, source: 'factory' }],
-      inventory: [],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [
+          { id: 'pal-1', name: '导入目标', brandName: '', seriesName: '', beadSizeMm: null, notes: '' },
+        ],
+        colors: [
+          {
+            id: 'c0',
+            paletteId: 'pal-1',
+            code: 'A1',
+            name: '',
+            hex: '#FFFFFF',
+            notes: '',
+            sortOrder: 0,
+            source: 'factory',
+          },
+        ],
+        inventory: [],
+      })
+    )
   }
 
   function pickFile(container, name, text) {
@@ -852,7 +992,11 @@ describe('MyBeadsPage · 批量颜色导入(CSV / JSON)', () => {
     const { container } = setup()
     await waitFor(() => expect(container.querySelector('.my-beads-color-row')).toBeTruthy())
 
-    pickFile(container, 'colors.csv', 'code,name,hex,notes,source\nB1,蓝色,#0000FF,,factory\nC1,绿色,#00FF00,自调,measured\n')
+    pickFile(
+      container,
+      'colors.csv',
+      'code,name,hex,notes,source\nB1,蓝色,#0000FF,,factory\nC1,绿色,#00FF00,自调,measured\n'
+    )
 
     // 预览面板出现,但尚未写入
     await waitFor(() => expect(container.querySelector('.my-beads-import-preview')).toBeTruthy())
@@ -864,8 +1008,8 @@ describe('MyBeadsPage · 批量颜色导入(CSV / JSON)', () => {
     await waitFor(() => {
       const stored = JSON.parse(localStorage.getItem('personal-beads-v1'))
       expect(stored.colors).toHaveLength(3)
-      expect(stored.colors.map((c) => c.code).sort()).toEqual(['A1', 'B1', 'C1'])
-      expect(stored.colors.find((c) => c.code === 'C1').source).toBe('measured')
+      expect(stored.colors.map(c => c.code).sort()).toEqual(['A1', 'B1', 'C1'])
+      expect(stored.colors.find(c => c.code === 'C1').source).toBe('measured')
     })
     // 成功后预览关闭
     await waitFor(() => expect(container.querySelector('.my-beads-import-preview')).toBeNull())
@@ -901,7 +1045,7 @@ describe('MyBeadsPage · 批量颜色导入(CSV / JSON)', () => {
     fireEvent.click(within(container.querySelector('.my-beads-import-preview')).getByText('导入 1 个颜色'))
     await waitFor(() => {
       const stored = JSON.parse(localStorage.getItem('personal-beads-v1'))
-      expect(stored.colors.map((c) => c.code).sort()).toEqual(['A1', 'B1'])
+      expect(stored.colors.map(c => c.code).sort()).toEqual(['A1', 'B1'])
     })
   })
 
@@ -914,7 +1058,9 @@ describe('MyBeadsPage · 批量颜色导入(CSV / JSON)', () => {
     await waitFor(() => expect(container.querySelector('.my-beads-import-list')).toBeTruthy())
     fireEvent.click(within(container.querySelector('.my-beads-import-preview')).getByText('导入 1 个颜色'))
     await waitFor(() => {
-      expect(JSON.parse(localStorage.getItem('personal-beads-v1')).colors.some((c) => c.code === 'J1')).toBe(true)
+      expect(JSON.parse(localStorage.getItem('personal-beads-v1')).colors.some(c => c.code === 'J1')).toBe(
+        true
+      )
     })
 
     // 坏 JSON:整份拒绝,预览里只有错误、没有可导入项
@@ -929,15 +1075,18 @@ describe('MyBeadsPage · 批量颜色导入(CSV / JSON)', () => {
 
 describe('MyBeadsPage · 删除被引用色卡时重新指定', () => {
   function seedTwoPalettes() {
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [
-        { id: 'pal-1', name: '旧色卡', brandName: '', seriesName: '', beadSizeMm: null, notes: '' },
-        { id: 'pal-2', name: '新色卡', brandName: '', seriesName: '', beadSizeMm: null, notes: '' },
-      ],
-      colors: [],
-      inventory: [],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [
+          { id: 'pal-1', name: '旧色卡', brandName: '', seriesName: '', beadSizeMm: null, notes: '' },
+          { id: 'pal-2', name: '新色卡', brandName: '', seriesName: '', beadSizeMm: null, notes: '' },
+        ],
+        colors: [],
+        inventory: [],
+      })
+    )
   }
 
   const WORKS = [
@@ -984,7 +1133,7 @@ describe('MyBeadsPage · 删除被引用色卡时重新指定', () => {
 
     await waitFor(() => {
       const stored = JSON.parse(localStorage.getItem('personal-beads-v1'))
-      expect(stored.palettes.map((p) => p.id)).toEqual(['pal-2'])
+      expect(stored.palettes.map(p => p.id)).toEqual(['pal-2'])
     })
   })
 
@@ -1003,9 +1152,9 @@ describe('MyBeadsPage · 删除被引用色卡时重新指定', () => {
 
     await waitFor(() => expect(onReassignWorkPalette).toHaveBeenCalled())
     // 有作品没改成功 → 色卡保留
-    await new Promise((r) => setTimeout(r, 20))
+    await new Promise(r => setTimeout(r, 20))
     const stored = JSON.parse(localStorage.getItem('personal-beads-v1'))
-    expect(stored.palettes.map((p) => p.id)).toEqual(['pal-1', 'pal-2'])
+    expect(stored.palettes.map(p => p.id)).toEqual(['pal-1', 'pal-2'])
   })
 
   it('无作品引用时删除确认框不显示重新指定区块', async () => {
@@ -1025,16 +1174,45 @@ describe('MyBeadsPage · 颜色换算', () => {
   // 预置一张个人色卡。红/蓝用「几乎相同但不等」的 HEX:
   // ΔE 极小 → close,且替换确实会改变矩阵(与源色完全相同则无需替换)。
   function seedPersonalPalette({ exact = false } = {}) {
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [{ id: 'pal-1', name: '测试色卡', brandName: '', seriesName: '', beadSizeMm: null, notes: '' }],
-      colors: [
-        { id: 'col-1', paletteId: 'pal-1', code: 'R1', name: '红', hex: exact ? '#FF0000' : '#FF0001', notes: '', sortOrder: 0 },
-        { id: 'col-2', paletteId: 'pal-1', code: 'B1', name: '蓝', hex: exact ? '#0000FF' : '#0000FE', notes: '', sortOrder: 1 },
-        { id: 'col-3', paletteId: 'pal-1', code: 'G1', name: '绿', hex: '#00FF00', notes: '', sortOrder: 2 },
-      ],
-      inventory: [],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [
+          { id: 'pal-1', name: '测试色卡', brandName: '', seriesName: '', beadSizeMm: null, notes: '' },
+        ],
+        colors: [
+          {
+            id: 'col-1',
+            paletteId: 'pal-1',
+            code: 'R1',
+            name: '红',
+            hex: exact ? '#FF0000' : '#FF0001',
+            notes: '',
+            sortOrder: 0,
+          },
+          {
+            id: 'col-2',
+            paletteId: 'pal-1',
+            code: 'B1',
+            name: '蓝',
+            hex: exact ? '#0000FF' : '#0000FE',
+            notes: '',
+            sortOrder: 1,
+          },
+          {
+            id: 'col-3',
+            paletteId: 'pal-1',
+            code: 'G1',
+            name: '绿',
+            hex: '#00FF00',
+            notes: '',
+            sortOrder: 2,
+          },
+        ],
+        inventory: [],
+      })
+    )
   }
 
   async function openMatchWithPersonal(container) {
@@ -1043,7 +1221,9 @@ describe('MyBeadsPage · 颜色换算', () => {
     await waitFor(() => expect(container.querySelector('.match-results')).toBeTruthy())
     // 目标切到「我的色卡」并选中预置色卡
     fireEvent.click(within(container.querySelector('.match-config .segmented')).getByText('我的色卡'))
-    await waitFor(() => expect(container.querySelector('.match-config .picker-palette select').value).toBe('pal-1'))
+    await waitFor(() =>
+      expect(container.querySelector('.match-config .picker-palette select').value).toBe('pal-1')
+    )
   }
 
   it('精确命中显示 exact,但同色无需替换 → 批量接受不勾选', async () => {
@@ -1110,7 +1290,7 @@ describe('MyBeadsPage · 颜色换算', () => {
     expect(next[1][0]).toBe('#FF0001')
     expect(next[0][2]).toBe('#0000FE')
     // 空白格数量不变(原矩阵 2 个 null)
-    expect(next.flat().filter((c) => c === null)).toHaveLength(2)
+    expect(next.flat().filter(c => c === null)).toHaveLength(2)
     // 每格仍是合法 HEX 或 null
     for (const cell of next.flat()) {
       expect(cell === null || /^#[0-9A-F]{6}$/i.test(cell)).toBe(true)
@@ -1203,12 +1383,17 @@ describe('MyBeadsPage · 颜色换算', () => {
   })
 
   it('个人目标色卡没有颜色时给「去管理这张色卡」入口', async () => {
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [{ id: 'pal-empty', name: '空色卡', brandName: '', seriesName: '', beadSizeMm: null, notes: '' }],
-      colors: [],
-      inventory: [],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [
+          { id: 'pal-empty', name: '空色卡', brandName: '', seriesName: '', beadSizeMm: null, notes: '' },
+        ],
+        colors: [],
+        inventory: [],
+      })
+    )
     const { container } = setup()
     await waitFor(() => expect(container.querySelector('.my-beads-inner')).toBeTruthy())
     fireEvent.click(screen.getByRole('tab', { name: /颜色换算/ }))
@@ -1253,8 +1438,9 @@ describe('MyBeadsPage · 库存搜索(键盘回归)', () => {
     await waitFor(() => expect(container.querySelector('.my-beads-inv-list')).toBeTruthy())
   }
 
-  const searchInput = (container) => container.querySelector('.inventory-toolbar .my-beads-search input')
-  const rowCodes = (container) => [...container.querySelectorAll('.my-beads-inv-row .code')].map((el) => el.textContent)
+  const searchInput = container => container.querySelector('.inventory-toolbar .my-beads-search input')
+  const rowCodes = container =>
+    [...container.querySelectorAll('.my-beads-inv-row .code')].map(el => el.textContent)
 
   it('按色号搜索即时过滤,清空后恢复全量', async () => {
     const { container } = setup()
@@ -1288,18 +1474,39 @@ describe('MyBeadsPage · 库存搜索(键盘回归)', () => {
   it('切换色卡时清空搜索框(不把上一张色卡的查询带过来)', async () => {
     // 先建两张个人色卡:切来源到「我的色卡」后库存区才不是空态,
     // 搜索框才会渲染 —— 空态下没有搜索框,测不到清空行为。
-    localStorage.setItem('personal-beads-v1', JSON.stringify({
-      version: 1,
-      palettes: [
-        { id: 'pal-1', name: '色卡一', brandName: '', seriesName: '', beadSizeMm: 5, notes: '' },
-        { id: 'pal-2', name: '色卡二', brandName: '', seriesName: '', beadSizeMm: 5, notes: '' },
-      ],
-      colors: [
-        { id: 'c1', paletteId: 'pal-1', code: 'X1', name: '红', hex: '#FF0000', notes: '', sortOrder: 0, source: 'factory' },
-        { id: 'c2', paletteId: 'pal-2', code: 'Y1', name: '蓝', hex: '#0000FF', notes: '', sortOrder: 0, source: 'factory' },
-      ],
-      inventory: [],
-    }))
+    localStorage.setItem(
+      'personal-beads-v1',
+      JSON.stringify({
+        version: 1,
+        palettes: [
+          { id: 'pal-1', name: '色卡一', brandName: '', seriesName: '', beadSizeMm: 5, notes: '' },
+          { id: 'pal-2', name: '色卡二', brandName: '', seriesName: '', beadSizeMm: 5, notes: '' },
+        ],
+        colors: [
+          {
+            id: 'c1',
+            paletteId: 'pal-1',
+            code: 'X1',
+            name: '红',
+            hex: '#FF0000',
+            notes: '',
+            sortOrder: 0,
+            source: 'factory',
+          },
+          {
+            id: 'c2',
+            paletteId: 'pal-2',
+            code: 'Y1',
+            name: '蓝',
+            hex: '#0000FF',
+            notes: '',
+            sortOrder: 0,
+            source: 'factory',
+          },
+        ],
+        inventory: [],
+      })
+    )
     const { container } = setup()
     await openInventory(container)
 
