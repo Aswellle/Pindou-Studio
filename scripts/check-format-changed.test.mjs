@@ -122,6 +122,7 @@ describe('runFormatCheck', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  // 要拉起真实的 biome 子进程:全量测试满负载时进程启动会慢到几秒,不用 5 秒的默认超时
   it('真的跑 biome:合规的文件通过,不合规的文件让检查失败并出现在输出里', () => {
     // 临时目录里没有 biome.json,biome 用默认风格(双引号 + 分号)
     writeFileSync(join(dir, 'good.js'), 'const a = 1;\nexport default a;\n')
@@ -133,7 +134,7 @@ describe('runFormatCheck', () => {
     const fail = runFormatCheck(['good.js', 'bad.js'], { cwd: dir })
     expect(fail.ok).toBe(false)
     expect(parseUnformatted(fail.output)).toEqual(['bad.js'])
-  })
+  }, 60_000)
 })
 
 describe('listChangedFiles', () => {
