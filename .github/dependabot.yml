@@ -1,6 +1,10 @@
-# 依赖更新由 Dependabot 提 PR、人工审查后合并;安全公告另走 GitHub 的 Dependabot
-# alerts / security updates,不在这里配置。每个 PR 都会经过仓库的 CI
-# (测试、构建、产物泄密扫描、CSP 审计),失败的不应被合并。
+# 依赖更新由 Dependabot 提 PR,逐个评估后再落地。每个 PR 都会经过仓库的 CI
+# (测试、构建、产物泄密扫描、CSP 审计),但 CI 通过只说明没有破坏现有行为,
+# 是否值得升级仍要按依赖本身来判断。
+#
+# 安全公告:仓库目前没有开启 Dependabot alerts 与 security updates,这里也不
+# 配置。发现公告靠 npm audit —— CI 在每次 push 后运行(生产依赖的高危会
+# 阻断构建,开发依赖的只报告),本地随时可以手动跑。
 version: 2
 updates:
   - package-ecosystem: npm
@@ -12,13 +16,53 @@ updates:
     commit-message:
       prefix: chore(deps)
     groups:
-      # 开发工具链的小版本与补丁更新合并成一个 PR,减少噪音;
-      # 大版本升级仍单独成 PR,逐个评估(构建、测试与产物体积都可能受影响)。
+      # 开发工具链的小版本与补丁更新合并成一个 PR,减少噪音;大版本升级仍单独
+      # 成 PR,逐个评估(构建、测试与产物体积都可能受影响)。一个依赖只会落进
+      # 它匹配到的第一个组,所以 biome 与 vitest 家族先从这里排除,再放进各自
+      # 的组。
       dev-tooling:
         dependency-type: development
         update-types:
           - minor
           - patch
+        exclude-patterns:
+          - '@biomejs/biome'
+          - vitest
+          - '@vitest/*'
+      # biome 的小版本可能要求迁移配置(schema 版本、规则集的写法),混在组里
+      # 会让整组更新一起失败,所以单独成 PR。
+      lint-tooling:
+        patterns:
+          - '@biomejs/biome'
+        update-types:
+          - minor
+          - patch
+      # @vitest/ui 把 peer 精确钉在 vitest 的同版本上,任何一个单独升都装不上,
+      # 所以两者永远一起更新。
+      vitest-family:
+        patterns:
+          - vitest
+          - '@vitest/*'
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # react-dom 的 peer 要求同版本的 react,只升一个必然装不上。React 18.3.1
+      # 当前没有安全公告,升到 19 是需要单独安排的迁移;小版本与补丁照常提 PR。
+      - dependency-name: react
+        update-types:
+          - version-update:semver-major
+      - dependency-name: react-dom
+        update-types:
+          - version-update:semver-major
+      # vitest 5 改变了「每个用例前默认清空 mock」等语义,现有用例虽然全部通过,
+      # 仍留作单独的一次变更,不让 Dependabot 反复提成对的 PR。
+      - dependency-name: vitest
+        update-types:
+          - version-update:semver-major
+      - dependency-name: '@vitest/ui'
+        update-types:
+          - version-update:semver-major
 
   - package-ecosystem: github-actions
     directory: /
