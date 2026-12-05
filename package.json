@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "@fontsource/noto-sans-sc": "^5.3.0",
-    "@supabase/supabase-js": "^2.112.0",
+    "@supabase/supabase-js": "^2.120.0",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
     "i18next": "^26.0.5",
