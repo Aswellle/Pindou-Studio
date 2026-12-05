@@ -160,8 +160,9 @@ export default function DiscoveryRails({
   // 这就是「热门/最新先消失再出现 + 页面跳一下」的观感来源。
   // 骨架高度贴近真实 rail,内容替换时布局基本不动。
   if (loading) {
+    // 骨架本身 aria-hidden,加载状态由末尾的 role="status" 朗读;容器不写 aria-label(没有 role 时读屏会忽略它)
     return (
-      <div className="discovery" aria-busy="true" aria-label={t('gallery.discovery.loading')}>
+      <div className="discovery" aria-busy="true">
         {[0, 1].map(i => (
           <section className="discovery-rail rail-skeleton" key={i} aria-hidden="true">
             <div className="rail-head">

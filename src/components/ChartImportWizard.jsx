@@ -420,7 +420,7 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
   /* ── 渲染 ────────────────────────────────────────────── */
   if (!image) {
     return (
-      <section
+      <div
         className="chart-drop"
         onDragOver={e => e.preventDefault()}
         onDrop={handleDrop}
@@ -452,7 +452,7 @@ export default function ChartImportWizard({ onLoadProject, onSaveProject }) {
             {t(`quantizer.errors.${fileError}`, t('chartImport.decodeFailed'))}
           </span>
         )}
-      </section>
+      </div>
     )
   }
 

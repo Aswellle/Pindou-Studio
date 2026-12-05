@@ -32,6 +32,7 @@ export default function Avatar({ user, size = 32, onClick }) {
   return (
     <span
       className="avatar-fallback"
+      role="img"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }}
       onClick={onClick}
       aria-label={user?.nickname || user?.name || user?.username}

@@ -562,7 +562,7 @@ export default function GalleryPage({
 
           {/* 激活筛选 chips:逐项移除 + 清除全部;无筛选时不渲染(不留空高度) */}
           {chips.length > 0 && (
-            <div className="gallery-chips" aria-label={t('gallery.explorer.filter')}>
+            <div className="gallery-chips" role="group" aria-label={t('gallery.explorer.filter')}>
               {chips.map(chip => (
                 <span key={chip.key} className="gallery-chip">
                   <span className="gallery-chip-label">{chip.label}</span>

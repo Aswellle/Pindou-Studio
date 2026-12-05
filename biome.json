@@ -63,11 +63,7 @@
         "noStaticElementInteractions": "off",
         "useKeyWithClickEvents": "off",
         "useSemanticElements": "off",
-        "useAriaPropsForRole": "off",
-        "noAutofocus": "off",
-        "useAriaPropsSupportedByRole": "off",
-        "noNoninteractiveElementToInteractiveRole": "off",
-        "useFocusableInteractive": "off"
+        "noAutofocus": "off"
       },
       "suspicious": {
         "noArrayIndexKey": "off",

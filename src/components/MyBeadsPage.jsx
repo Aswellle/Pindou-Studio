@@ -762,7 +762,7 @@ export default function MyBeadsPage({
           </div>
         )}
 
-        <nav className="my-beads-tabs" role="tablist" aria-label={t('myBeads.title')}>
+        <div className="my-beads-tabs" role="tablist" aria-label={t('myBeads.title')}>
           {TABS.map(({ id, icon: Icon, labelKey }) => (
             <button
               key={id}
@@ -778,7 +778,7 @@ export default function MyBeadsPage({
               {t(labelKey)}
             </button>
           ))}
-        </nav>
+        </div>
         <p className="my-beads-tab-hint">
           {t(TABS.find(x => x.id === tab)?.hintKey || 'myBeads.tabHints.palettes')}
         </p>

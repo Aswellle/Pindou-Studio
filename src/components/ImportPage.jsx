@@ -227,7 +227,7 @@ export default function ImportPage({ onLoadProject, onSaveProject }) {
         ) : (
           <>
             {/* ── 选择文件 ─────────────────────────────────────── */}
-            <section
+            <div
               className="import-drop"
               onDragOver={e => e.preventDefault()}
               onDrop={handleDrop}
@@ -262,7 +262,7 @@ export default function ImportPage({ onLoadProject, onSaveProject }) {
                 </span>
               )}
               {reading && <span className="import-reading">{t('common.loading')}</span>}
-            </section>
+            </div>
 
             {/* ── 错误 ─────────────────────────────────────────── */}
             {errors.length > 0 && (
