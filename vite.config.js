@@ -32,9 +32,13 @@ function asyncAppCss() {
 
 export default defineConfig({
   plugins: [react(), asyncAppCss()],
-  // 兼容 VITE_ 前缀(local .env.local)与无前缀/其他前缀(Vercel 环境变量)两种命名
-  // (自定义后需显式包含 VITE_,否则默认前缀失效)
-  envPrefix: ['VITE_', 'SUPABASE_', 'NEXT_PUBLIC_'],
+  // 浏览器只能看到 VITE_ 前缀的变量。部署环境里同时存在服务端用的 SUPABASE_* /
+  // POSTGRES_* 变量(其中有 Secret key):此前把 SUPABASE_ / NEXT_PUBLIC_ 也列进
+  // envPrefix,等于让这些机密进入客户端可访问范围 —— 任何一处误读
+  // import.meta.env.SUPABASE_SECRET_KEY 就会把它打进产物。公开配置一律用 VITE_
+  // 命名(见 .env.example);服务端变量只经 process.env(api/*)与 Deno.env(Edge)读取。
+  // 契约由 src/services/clientEnvContract.test.js 锁定。
+  envPrefix: ['VITE_'],
   build: {
     rollupOptions: {
       input: 'index.html',
@@ -69,10 +73,10 @@ export default defineConfig({
   },
   server: {
     port: 5280,
-    host: true
+    host: true,
   },
   test: {
     environment: 'jsdom',
     globals: true,
-  }
+  },
 })

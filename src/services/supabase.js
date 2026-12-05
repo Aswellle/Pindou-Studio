@@ -3,15 +3,12 @@ import { createClient } from '@supabase/supabase-js'
 // 云端(Supabase)配置。环境变量未配置时,站点自动回退到纯本地模式
 // (内置模板 + localStorage 自定义模板),云端相关功能显示配置指引。
 // 注意:anon key 是公开的(RLS 在服务端强制权限),service_role key 严禁暴露。
-// 兼容 VITE_ 前缀(local .env.local)与无前缀(Vercel 环境变量)两种命名
+// 浏览器只读 VITE_ 前缀的公开配置(vite.config.js 的 envPrefix 只放行 VITE_):
+// 不再回退到无前缀的 SUPABASE_URL / SUPABASE_ANON_KEY —— 那是服务端(api/*、
+// 构建脚本)经 process.env 读取的命名,同名前缀下还并存着 Secret key。
 // BUILD_MARKER:v3
-const configuredUrl = import.meta.env.VITE_SUPABASE_URL || import.meta.env.SUPABASE_URL || ''
-const supabaseAnonKey =
-  import.meta.env.VITE_SUPABASE_ANON_KEY ||
-  import.meta.env.SUPABASE_ANON_KEY ||
-  import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  import.meta.env.SUPABASE_PUBLISHABLE_KEY ||
-  ''
+const configuredUrl = import.meta.env.VITE_SUPABASE_URL || ''
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || ''
 
 // ── 同域反向代理 ──────────────────────────────────────────────
 // 部分网络(尤其国内手机蜂窝数据)无法直连 *.supabase.co:DNS/连接直接失败,
@@ -76,7 +73,8 @@ export const AUTH_OPTIONS = {
   auth: { detectSessionInUrl: false, flowType: 'pkce' },
 }
 
-export const supabase = effectiveUrl && supabaseAnonKey ? createClient(effectiveUrl, supabaseAnonKey, AUTH_OPTIONS) : null
+export const supabase =
+  effectiveUrl && supabaseAnonKey ? createClient(effectiveUrl, supabaseAnonKey, AUTH_OPTIONS) : null
 
 export const isCloudEnabled = () => supabase !== null
 

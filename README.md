@@ -209,6 +209,8 @@ VITE_SUPABASE_ANON_KEY=<your-anon-key>
 VITE_TURNSTILE_SITE_KEY=<optional-turnstile-site-key>
 ```
 
+只有 `VITE_` 前缀的变量会进入浏览器包。服务端密钥(Supabase Secret key / service_role key、数据库口令等)**不要**用 `VITE_` / `NEXT_PUBLIC_` 命名,也不要写进前端代码 —— 完整清单见 [`.env.example`](.env.example)。
+
 数据库结构由 `supabase/migrations/` 下的 **27 个迁移文件**定义(可重复执行)。管理员账号**不要直接改 `profiles.role`**——请用 `select public.admin_grant_by_email('你的邮箱')` 原子授予(同时写入白名单与审计日志)。
 
 ---

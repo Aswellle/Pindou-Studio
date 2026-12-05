@@ -83,6 +83,8 @@ PHASE_A_REPORT.md
 
 .vercel
 .env*
+# 模板文件只有占位符,随仓库分发;上面的 .env* 会连带忽略它,这里显式反选
+!.env.example
 
 # Legacy source archive (V1 components kept as local history backup, never committed/pushed)
 _legacy/

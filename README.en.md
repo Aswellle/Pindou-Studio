@@ -209,6 +209,8 @@ VITE_SUPABASE_ANON_KEY=<your-anon-key>
 VITE_TURNSTILE_SITE_KEY=<optional-turnstile-site-key>
 ```
 
+Only `VITE_`-prefixed variables reach the browser bundle. Never name server secrets (Supabase secret / service-role keys, database passwords, …) with `VITE_` / `NEXT_PUBLIC_` or reference them from client code — see [`.env.example`](.env.example) for the full list.
+
 The schema is defined by **27 migration files** under `supabase/migrations/` (idempotent — safe to re-run). **Do not set `profiles.role` by hand** to create an admin — use `select public.admin_grant_by_email('your@email')`, which writes the allowlist and the audit log atomically.
 
 ---
