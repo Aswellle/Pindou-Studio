@@ -23,6 +23,8 @@ const state = {
   rpcError: null,
   getUserResult: null,
   signOutCalls: 0,
+  signOutScopes: [],
+  signOutError: null,
 }
 
 function makeClient() {
@@ -50,8 +52,13 @@ function makeClient() {
         state.lastUpdateUser = attrs
         return { data: {}, error: null }
       },
-      signOut: async () => {
+      // global 登出可以按需失败,并记下每次调用的 scope:auth-js 2.119 起 global 登出
+      // 失败时 SDK 不再清本机会话,应用层有没有补做 local 就靠这些记录来断言
+      signOut: async (options = { scope: 'global' }) => {
+        const scope = options?.scope ?? 'global'
         state.signOutCalls += 1
+        state.signOutScopes.push(scope)
+        if (scope === 'global' && state.signOutError) return { error: state.signOutError }
         return { error: null }
       },
     },
@@ -113,6 +120,8 @@ beforeEach(() => {
   state.rpcError = null
   state.getUserResult = null
   state.signOutCalls = 0
+  state.signOutScopes = []
+  state.signOutError = null
   state.lastUpdateUser = undefined
   state.lastRpc = undefined
   localStorage.clear()
@@ -297,6 +306,53 @@ describe('useAuth · 会话事件', () => {
     await waitFor(() => expect(state.signOutCalls).toBe(1))
     expect(result.current.user).toBeNull()
   })
+
+  it('关闭「记住我」时服务器登出失败,也不保留本机会话', async () => {
+    localStorage.setItem('bead_studio_settings', JSON.stringify({ rememberMe: false }))
+    state.signOutError = new Error('Failed to fetch')
+    state.session = emailSession
+    const { result } = await mount()
+
+    await waitFor(() => expect(state.signOutScopes).toEqual(['global', 'local']))
+    expect(result.current.user).toBeNull()
+  })
+})
+
+describe('useAuth · 退出登录', () => {
+  it('服务器登出成功时只做一次 global 登出,并清空用户与管理员态', async () => {
+    state.session = emailSession
+    state.profile = { role: 'admin', nickname: '管理员', avatar_url: '' }
+    const { result } = await mount()
+    await waitFor(() => expect(result.current.isAdmin).toBe(true))
+
+    await act(async () => {
+      await result.current.logout()
+    })
+
+    expect(state.signOutScopes).toEqual(['global'])
+    expect(result.current.user).toBeNull()
+    expect(result.current.isAdmin).toBe(false)
+  })
+
+  it('服务器登出失败(离线)时仍退出本机,并留下告警信号', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    state.signOutError = new Error('Failed to fetch')
+    state.session = emailSession
+    state.profile = { role: 'admin', nickname: '管理员', avatar_url: '' }
+    const { result } = await mount()
+    await waitFor(() => expect(result.current.isAdmin).toBe(true))
+
+    await act(async () => {
+      await result.current.logout()
+    })
+
+    expect(state.signOutScopes).toEqual(['global', 'local'])
+    expect(result.current.user).toBeNull()
+    expect(result.current.isAdmin).toBe(false)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0])).toContain('Failed to fetch')
+    warn.mockRestore()
+  })
 })
 
 describe('useAuth · 账号操作', () => {
@@ -362,6 +418,24 @@ describe('useAuth · 账号操作', () => {
     })
     expect(state.lastUpdateUser).toBeUndefined()
     expect(state.signOutCalls).toBe(1)
+  })
+
+  it('setPassword:会话归属不符且服务器登出失败时,仍清除本机会话', async () => {
+    state.session = emailSession
+    state.profile = { role: 'user', nickname: '', avatar_url: '' }
+    const { result } = await mount()
+    await waitFor(() => expect(result.current.user?.id).toBe('u-email'))
+
+    state.getUserResult = { id: 'someone-else', email: 'other@example.com' }
+    state.signOutError = new Error('Failed to fetch')
+
+    await act(async () => {
+      await expect(result.current.setPassword('NewPass123', 'alice@example.com')).rejects.toThrow(
+        'SESSION_USER_MISMATCH'
+      )
+    })
+    expect(state.lastUpdateUser).toBeUndefined()
+    expect(state.signOutScopes).toEqual(['global', 'local'])
   })
 
   it('setPassword:期望邮箱一致时正常设置密码(大小写不敏感)', async () => {

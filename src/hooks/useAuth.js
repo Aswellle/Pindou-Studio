@@ -3,6 +3,7 @@ import { supabase } from '../services/supabase'
 import { normalizeAuthUser } from '../utils/normalizeAuthUser'
 import { readProfileMirror, writeProfileMirror } from '../utils/profileMirror'
 import { clearDraft } from '../services/project/worksStore'
+import { signOutEverywhere } from '../services/auth/signOut'
 
 /**
  * 真实账号体系(Supabase Auth):
@@ -97,7 +98,7 @@ export function useAuth() {
             mergeBuildUser(data.session.user)
             refreshProfile(data.session.user.id)
           } else {
-            supabase.auth.signOut().catch(() => {})
+            signOutEverywhere(supabase).catch(() => {})
           }
         }
         setLoading(false)
@@ -277,7 +278,7 @@ export function useAuth() {
       const sessionEmail = String(data?.user?.email || '').toLowerCase()
       if (!data?.user || sessionEmail !== String(expectedEmail).toLowerCase()) {
         try {
-          await supabase.auth.signOut()
+          await signOutEverywhere(supabase)
         } catch {
           /* 忽略 */
         }
@@ -351,7 +352,7 @@ export function useAuth() {
       const sessionEmail = String(data?.user?.email || '').toLowerCase()
       if (!data?.user || sessionEmail !== String(email || '').toLowerCase()) {
         try {
-          await supabase.auth.signOut()
+          await signOutEverywhere(supabase)
         } catch {
           /* 忽略 */
         }
@@ -486,7 +487,7 @@ export function useAuth() {
 
   const logout = useCallback(async () => {
     if (supabase) {
-      const { error } = await supabase.auth.signOut()
+      const { error } = await signOutEverywhere(supabase)
       if (error) console.warn('signOut failed:', error.message) // 服务端失败也清本地状态,留可观测信号
     }
     setUser(null)
