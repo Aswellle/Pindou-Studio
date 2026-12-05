@@ -43,9 +43,19 @@ jobs:
       - name: Check migration version uniqueness
         run: npm run check-migrations
 
+      # 构建前把 server-only 变量(Supabase Secret key、service_role key、数据库口令……)
+      # 设成 SENTINEL_ 哨兵假值,模拟部署环境里「公开配置与机密并存」:客户端代码或
+      # envPrefix 一旦碰这些变量,值就会进 dist/。清单只在脚本里维护,这里不写真实密钥。
+      - name: Prepare server-secret sentinels
+        run: node scripts/check-build-secrets.mjs --write-github-env >> "$GITHUB_ENV"
+
       - name: Build
         run: npm run build
         timeout-minutes: 10
+
+      # 严格模式:哨兵必须齐全且为假值,产物里不得出现任何哨兵值或已知密钥形态。
+      - name: Scan build output for leaked server secrets
+        run: npm run check:build-secrets -- --require-sentinels
 
       - name: Verify generated fonts CSS in sync
         run: git diff --exit-code -- src/styles/fonts-all.css || (echo "::error::src/styles/fonts-all.css 与生成器输出不一致,请重新运行 node scripts/generate-fonts-css.js 并提交"; exit 1)

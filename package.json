@@ -15,6 +15,7 @@
     "test:ui": "vitest --ui",
     "check-i18n": "node scripts/check-i18n.js",
     "check-migrations": "node scripts/check-migrations.js",
+    "check:build-secrets": "node scripts/check-build-secrets.mjs",
     "lint": "biome lint src/",
     "lint:fix": "biome lint --write src/",
     "format": "biome format --write src/",
