@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor, within, configure } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor, within, configure, act } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import i18n from '../i18n'
 import MyBeadsPage from './MyBeadsPage'
@@ -80,6 +80,18 @@ const setup = (props = {}) =>
       </Routes>
     </MemoryRouter>
   )
+
+/**
+ * 等首屏之后的收尾,再开始输入类的交互。
+ * waitFor 一看到 DOM 就返回,而 React 此时可能刚提交完,副作用还排在调度器的下一个任务里;
+ * 用例马上输入的话,输入会被迟到的副作用盖掉 —— 颜色搜索就被「切换色卡 → 清空搜索词」
+ * 清空过,表现为输入后行数不变,只在 CI 的负载下偶发。先让出一次事件循环,让调度器把
+ * 已排队的任务跑完(用例登记的任务排在它后面),再交给 act 刷新副作用产生的更新。
+ */
+const settleAfterPaint = () =>
+  act(async () => {
+    await new Promise(resolve => setImmediate(resolve))
+  })
 
 describe('MyBeadsPage · 色卡管理(本地模式)', () => {
   it('未登录跳转登录页并带上守卫原因,不渲染页面内容', () => {
@@ -388,6 +400,7 @@ describe('MyBeadsPage · 色卡管理(本地模式)', () => {
     )
     const { container } = setup()
     await waitFor(() => expect(container.querySelector('.my-beads-color-row')).toBeTruthy())
+    await settleAfterPaint()
     expect(container.querySelectorAll('.my-beads-color-row')).toHaveLength(2)
 
     const search = container.querySelector('.my-beads-color-search input')
