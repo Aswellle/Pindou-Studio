@@ -36,6 +36,14 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "src/styles/fonts-all.css"
+      ],
+      "formatter": {
+        "enabled": false
+      }
     }
   ],
   "formatter": {
