@@ -243,9 +243,11 @@ describe('命令行', () => {
 })
 
 describe('CI 接线', () => {
-  const CI = readFileSync(fileURLToPath(new URL('../.github/workflows/ci.yml', import.meta.url)), 'utf8')
+  const read = rel =>
+    readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
+  const CI = read('../.github/workflows/ci.yml')
   const start = CI.indexOf('build-and-test:')
-  const end = CI.indexOf('  # ── IndexNow')
+  const end = CI.indexOf('  # ── CSP 审计')
   const job = CI.slice(start, end === -1 ? undefined : end)
 
   it('构建前注入哨兵、构建后严格扫描,顺序不能颠倒', () => {
@@ -264,5 +266,22 @@ describe('CI 接线', () => {
     expect(from).toBeGreaterThan(-1)
     expect(to).toBeGreaterThan(from)
     expect(job.slice(from, to)).not.toMatch(/\$\{\{\s*secrets\./)
+  })
+
+  it('生产依赖的高危公告阻断构建,开发依赖的公告只报告', () => {
+    const prod = /- name: Audit production dependencies\n\s+run: (.+)/.exec(job)
+    const dev =
+      /- name: Audit development dependencies \(report only\)\n\s+run: (.+)\n\s+continue-on-error: (.+)/.exec(
+        job
+      )
+    expect(prod?.[1]).toBe('npm audit --omit=dev --audit-level=high')
+    expect(dev?.[1]).toBe('npm audit --audit-level=high')
+    expect(dev?.[2]).toBe('true')
+  })
+
+  it('Dependabot 同时覆盖 npm 依赖与 GitHub Actions', () => {
+    const dependabot = read('../.github/dependabot.yml')
+    expect(dependabot).toContain('package-ecosystem: npm')
+    expect(dependabot).toContain('package-ecosystem: github-actions')
   })
 })

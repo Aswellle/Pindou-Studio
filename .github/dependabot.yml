@@ -1,0 +1,29 @@
+# 依赖更新由 Dependabot 提 PR、人工审查后合并;安全公告另走 GitHub 的 Dependabot
+# alerts / security updates,不在这里配置。每个 PR 都会经过仓库的 CI
+# (测试、构建、产物泄密扫描、CSP 审计),失败的不应被合并。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      # 开发工具链的小版本与补丁更新合并成一个 PR,减少噪音;
+      # 大版本升级仍单独成 PR,逐个评估(构建、测试与产物体积都可能受影响)。
+      dev-tooling:
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(ci)

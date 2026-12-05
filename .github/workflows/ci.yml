@@ -36,6 +36,16 @@ jobs:
         run: npm ci
         timeout-minutes: 10
 
+      # 生产依赖出现高危及以上公告即阻断(它们会进产物);开发工具链的公告只报告不阻断:
+      # 它们不进产物,且常要等上游发版,由 Dependabot 的 PR 跟进。公告库是实时变化的,
+      # 把开发依赖也设为阻断,会让无关提交因为上游新发的公告而变红。
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Audit development dependencies (report only)
+        run: npm audit --audit-level=high
+        continue-on-error: true
+
       - name: Lint
         run: npm run lint
 
