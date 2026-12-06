@@ -1,6 +1,8 @@
-import { getPixelStylePreset, PIXEL_STYLE_MAX_SOURCE_SIZE } from './pixelStylePresets.js'
+import { linearRgbToOklab, oklabDistanceSq, oklabToRgb, srgbToLinear } from './colorMath.js'
+import { PIXEL_FEATURE_MAX_GRID_SIZE } from './pixelGridFeatures.js'
+import { normalizePixelStyleSettings, PIXEL_STYLE_MAX_SOURCE_SIZE } from './pixelStylePresets.js'
 
-export const PIXEL_STYLE_MAX_GRID_SIZE = 200
+export const PIXEL_STYLE_MAX_GRID_SIZE = PIXEL_FEATURE_MAX_GRID_SIZE
 
 function validateSize(width, height, max) {
   if (![width, height].every(side => Number.isInteger(side) && side >= 1 && side <= max)) {
@@ -32,8 +34,12 @@ function sampleAxis(source, target) {
   })
 }
 
-// 按覆盖面积和 alpha 取样。放大的一轴用像素中心，缩小的一轴仍聚合，不让小图越界。
-// 后续算子只处理这份网格，不创建第二份全分辨率图。
+/**
+ * 第一阶段的兼容采样:按覆盖面积和 alpha 取单格均值。
+ *
+ * 新引擎改用 pixelGridFeatures 的线性 RGB 子采样;这个函数保留给现有调用方与
+ * 回归测试,不要在新代码里继续使用它。
+ */
 export function samplePixelGrid(image, width, height) {
   validateImage(image, PIXEL_STYLE_MAX_SOURCE_SIZE)
   validateSize(width, height, PIXEL_STYLE_MAX_GRID_SIZE)
@@ -76,129 +82,307 @@ function clamp01(value) {
   return Math.max(0, Math.min(1, value))
 }
 
-function luma(r, g, b) {
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+function percentile(values, ratio) {
+  if (!values.length) return 0
+  const sorted = Float64Array.from(values).sort()
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(ratio * sorted.length) - 1))]
 }
 
-function smoothGrid({ data, width, height }, sigma, backgroundMask) {
-  const smoothed = new Uint8ClampedArray(data.length)
-  const range = 3 * (255 * sigma) ** 2
+function boundaryLevel(value, white) {
+  const floor = 0.01
+  if (!(value > floor)) return 0
+  return Math.min(1, (value - floor) / Math.max(1e-6, white - floor))
+}
+
+function isSilhouette(features, cell) {
+  const { width, height, coverage } = features
+  const x = cell % width
+  const y = Math.floor(cell / width)
+  return (
+    (x > 0 && coverage[cell - 1] <= 0) ||
+    (x + 1 < width && coverage[cell + 1] <= 0) ||
+    (y > 0 && coverage[cell - width] <= 0) ||
+    (y + 1 < height && coverage[cell + width] <= 0)
+  )
+}
+
+/**
+ * 把已经采样过的 RGBA 网格包装成统一的 cell feature。
+ *
+ * 兼容入口用:每个格子只有一个样本(样本权重 1),边缘图由相邻格 OKLab 距离
+ * 与透明边界构成。完整源图请走 extractGridFeatures 的 2×2 子采样。
+ */
+function featuresFromRgbaGrid(grid, backgroundMask) {
+  const { width, height, data } = grid
+  const cellCount = width * height
+  const meanLinearRgb = new Float32Array(cellCount * 3)
+  const meanOklab = new Float32Array(cellCount * 3)
+  const coverage = new Float32Array(cellCount)
+  const sampleOklab = new Float32Array(cellCount * 3)
+  const sampleWeight = new Float32Array(cellCount)
+  const edgeStrength = new Float32Array(cellCount)
+  const edgeRight = new Float32Array(cellCount)
+  const edgeDown = new Float32Array(cellCount)
+
+  for (let cell = 0; cell < cellCount; cell += 1) {
+    const offset = cell * 4
+    if (!data[offset + 3] || backgroundMask?.[cell]) continue
+    const r = srgbToLinear(data[offset])
+    const g = srgbToLinear(data[offset + 1])
+    const b = srgbToLinear(data[offset + 2])
+    const oklab = linearRgbToOklab(r, g, b)
+    meanLinearRgb[cell * 3] = r
+    meanLinearRgb[cell * 3 + 1] = g
+    meanLinearRgb[cell * 3 + 2] = b
+    meanOklab[cell * 3] = oklab[0]
+    meanOklab[cell * 3 + 1] = oklab[1]
+    meanOklab[cell * 3 + 2] = oklab[2]
+    sampleOklab[cell * 3] = oklab[0]
+    sampleOklab[cell * 3 + 1] = oklab[1]
+    sampleOklab[cell * 3 + 2] = oklab[2]
+    coverage[cell] = 1
+    sampleWeight[cell] = 1
+  }
+
+  const rightRaw = new Float32Array(cellCount)
+  const downRaw = new Float32Array(cellCount)
+  const values = []
+  const distance = (a, b) => {
+    if (coverage[a] <= 0 && coverage[b] <= 0) return 0
+    if (coverage[a] <= 0 || coverage[b] <= 0) return 1
+    return Math.sqrt(
+      oklabDistanceSq(
+        [meanOklab[a * 3], meanOklab[a * 3 + 1], meanOklab[a * 3 + 2]],
+        [meanOklab[b * 3], meanOklab[b * 3 + 1], meanOklab[b * 3 + 2]]
+      )
+    )
+  }
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const index = y * width + x
-      const i = index * 4
-      if (!data[i + 3] || backgroundMask?.[index]) continue
-      const r = data[i],
-        g = data[i + 1],
-        b = data[i + 2]
-      let sumR = 2 * r,
-        sumG = 2 * g,
-        sumB = 2 * b,
-        total = 2
+      const cell = y * width + x
+      if (x + 1 < width) {
+        rightRaw[cell] = distance(cell, cell + 1)
+        if (rightRaw[cell] > 0) values.push(rightRaw[cell])
+      }
+      if (y + 1 < height) {
+        downRaw[cell] = distance(cell, cell + width)
+        if (downRaw[cell] > 0) values.push(downRaw[cell])
+      }
+    }
+  }
+  const white = values.length ? Math.max(0.06, percentile(values, 0.95)) : 1
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const cell = y * width + x
+      if (coverage[cell] <= 0) continue
+      edgeRight[cell] = boundaryLevel(rightRaw[cell], white)
+      edgeDown[cell] = boundaryLevel(downRaw[cell], white)
+      edgeStrength[cell] = Math.max(
+        edgeRight[cell],
+        edgeDown[cell],
+        x > 0 ? edgeRight[cell - 1] : 0,
+        y > 0 ? edgeDown[cell - width] : 0
+      )
+    }
+  }
+
+  return {
+    width,
+    height,
+    samplesPerAxis: 1,
+    cellCount,
+    meanLinearRgb,
+    meanOklab,
+    coverage,
+    variance: new Float32Array(cellCount),
+    edgeStrength,
+    edgeRight,
+    edgeDown,
+    sampleOklab,
+    sampleWeight,
+    sampleCoverage: Float32Array.from(sampleWeight),
+  }
+}
+
+function sharedBoundary(features, cell, dx, dy) {
+  const { width, edgeRight, edgeDown } = features
+  let boundary = 0
+  if (dx > 0) boundary = Math.max(boundary, edgeRight[cell])
+  if (dx < 0) boundary = Math.max(boundary, edgeRight[cell - 1])
+  if (dy > 0) boundary = Math.max(boundary, edgeDown[cell])
+  if (dy < 0) boundary = Math.max(boundary, edgeDown[cell - width])
+  if (dx && dy) {
+    // 对角邻居取两条相邻边界的较大值,避免跨过任一强边平滑。
+    if (dx > 0) boundary = Math.max(boundary, edgeRight[cell + dy * width])
+    if (dy > 0) boundary = Math.max(boundary, edgeDown[cell + dx])
+  }
+  return boundary
+}
+
+/**
+ * 边缘感知的网格特征平滑(3×3 Jacobi 更新)。
+ *
+ * 权重 = exp(-ΔOKLab² / 2σ²) × (1 - edgeProtection × 边界强度) × 空间权重。
+ * 每次 pass 从不可变输入读取、写入独立输出,不原地更新;透明格不参与。
+ * smoothingStrength = 0 时严格返回原对象。
+ */
+export function smoothGridFeatures(features, settings) {
+  const strength = settings.smoothingStrength
+  if (!(strength > 0)) return features
+  const { width, height, cellCount, meanOklab, coverage, sampleOklab, sampleWeight, samplesPerAxis } = features
+  const nextMean = Float32Array.from(meanOklab)
+  const sigma = 0.12
+  const twoSigmaSq = 2 * sigma * sigma
+  const eta = settings.edgeProtection
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const cell = y * width + x
+      if (coverage[cell] <= 0) continue
+      const center = [meanOklab[cell * 3], meanOklab[cell * 3 + 1], meanOklab[cell * 3 + 2]]
+      let sumL = center[0] * 2
+      let sumA = center[1] * 2
+      let sumB = center[2] * 2
+      let total = 2
       for (let dy = -1; dy <= 1; dy += 1) {
         const ny = y + dy
         if (ny < 0 || ny >= height) continue
         for (let dx = -1; dx <= 1; dx += 1) {
+          if (!dx && !dy) continue
           const nx = x + dx
-          if ((!dx && !dy) || nx < 0 || nx >= width) continue
+          if (nx < 0 || nx >= width) continue
           const neighbor = ny * width + nx
-          const n = neighbor * 4
-          if (!data[n + 3] || backgroundMask?.[neighbor]) continue
-          const distance = ((data[n] - r) ** 2 + (data[n + 1] - g) ** 2 + (data[n + 2] - b) ** 2) / range
-          if (distance >= 4) continue
-          const weight = (dx && dy ? 0.6 : 1) / (1 + distance) ** 2
-          sumR += weight * data[n]
-          sumG += weight * data[n + 1]
-          sumB += weight * data[n + 2]
+          if (coverage[neighbor] <= 0) continue
+          const sample = [meanOklab[neighbor * 3], meanOklab[neighbor * 3 + 1], meanOklab[neighbor * 3 + 2]]
+          const boundary = sharedBoundary(features, cell, dx, dy)
+          const weight =
+            Math.exp(-oklabDistanceSq(center, sample) / twoSigmaSq) *
+            (1 - eta * boundary) *
+            (dx && dy ? 0.7 : 1)
+          if (!(weight > 0)) continue
+          sumL += sample[0] * weight
+          sumA += sample[1] * weight
+          sumB += sample[2] * weight
           total += weight
         }
       }
-      smoothed[i] = sumR / total
-      smoothed[i + 1] = sumG / total
-      smoothed[i + 2] = sumB / total
-      smoothed[i + 3] = 255
+      nextMean[cell * 3] = center[0] + (sumL / total - center[0]) * strength
+      nextMean[cell * 3 + 1] = center[1] + (sumA / total - center[1]) * strength
+      nextMean[cell * 3 + 2] = center[2] + (sumB / total - center[2]) * strength
     }
   }
-  return smoothed
+
+  // 子样本随格均值一起平移,保留格内结构;只夹紧 L,不改变 a/b 的相对关系。
+  const nextSamples = Float32Array.from(sampleOklab)
+  const stride = samplesPerAxis * samplesPerAxis
+  for (let cell = 0; cell < cellCount; cell += 1) {
+    if (coverage[cell] <= 0) continue
+    const dL = nextMean[cell * 3] - meanOklab[cell * 3]
+    const da = nextMean[cell * 3 + 1] - meanOklab[cell * 3 + 1]
+    const db = nextMean[cell * 3 + 2] - meanOklab[cell * 3 + 2]
+    if (!dL && !da && !db) continue
+    for (let sub = 0; sub < stride; sub += 1) {
+      const slot = cell * stride + sub
+      if (sampleWeight[slot] <= 0) continue
+      nextSamples[slot * 3] = clamp01(sampleOklab[slot * 3] + dL)
+      nextSamples[slot * 3 + 1] = sampleOklab[slot * 3 + 1] + da
+      nextSamples[slot * 3 + 2] = sampleOklab[slot * 3 + 2] + db
+    }
+  }
+
+  return { ...features, meanOklab: nextMean, sampleOklab: nextSamples }
 }
 
-const SIDES = [
-  [-1, 0],
-  [1, 0],
-  [0, -1],
-  [0, 1],
-]
-
-/** 对已经采样的网格做风格化，输出 RGBA、结构边缘和同一坐标系的尺寸。 */
-export function applyPixelStyleToImageData(
-  grid,
-  { pixelStyle, brightness = 0, contrast = 0, backgroundMask } = {}
-) {
-  validateImage(grid, PIXEL_STYLE_MAX_GRID_SIZE)
-  const { id, grade, outline, toneLevels, smoothing } = getPixelStylePreset(pixelStyle)
-  const { width, height } = grid
-  const smoothed = smoothGrid(grid, smoothing.rangeSigma, backgroundMask)
-  const data = new Uint8ClampedArray(smoothed.length)
-  const edgeMap = new Float32Array(width * height)
+/**
+ * 在 OKLab 里做风格颜色变换:明度对比/偏移、彩度缩放、有界暖色偏移、
+ * 可选明度阶梯量化,以及按轮廓强度做的边界压暗。
+ *
+ * 所有变换都在 Alpha mask 内;越色域时由 oklabToRgb 收缩 chroma,不直接钳制
+ * RGB 通道。返回变换后的 feature(供 data cost 使用)与一份 sRGB RGBA(供背景
+ * 检测和兼容入口使用)。
+ */
+export function applyStyleColorTransform(features, settings, adjustments = {}) {
+  const { brightness = 0, contrast = 0 } = adjustments
   const brightnessShift = Number.isFinite(brightness) ? Math.max(-1, Math.min(1, brightness / 100)) : 0
   const contrastFactor = Number.isFinite(contrast) ? Math.max(0, Math.min(2, 1 + contrast / 100)) : 1
+  const { cellCount, meanOklab, sampleOklab, sampleWeight, coverage, samplesPerAxis } = features
+  const nextMean = new Float32Array(meanOklab.length)
+  const nextSamples = new Float32Array(sampleOklab.length)
+  const rgb = new Uint8ClampedArray(cellCount * 4)
+  const stride = samplesPerAxis * samplesPerAxis
 
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const index = y * width + x
-      const i = index * 4
-      if (!smoothed[i + 3]) continue
-      const r = smoothed[i] / 255,
-        g = smoothed[i + 1] / 255,
-        b = smoothed[i + 2] / 255
-      const light = luma(r, g, b)
-      let edge = 0,
-        brighterNeighbor = 0,
-        neighbors = 0,
-        silhouette = false
-      for (const [dx, dy] of SIDES) {
-        if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue
-        const n = ((y + dy) * width + x + dx) * 4
-        if (!smoothed[n + 3]) {
-          silhouette = true
-          continue
-        }
-        neighbors += 1
-        const nr = smoothed[n] / 255,
-          ng = smoothed[n + 1] / 255,
-          nb = smoothed[n + 2] / 255
-        edge = Math.max(edge, Math.hypot(nr - r, ng - g, nb - b) / Math.sqrt(3))
-        brighterNeighbor = Math.max(brighterNeighbor, luma(nr, ng, nb) - light)
-      }
-      edgeMap[index] = silhouette ? 1 : edge
-      const adjusted = clamp01(0.5 + (light - 0.5) * grade.contrast * contrastFactor + brightnessShift)
-      const stepped = Math.round(adjusted * (toneLevels - 1)) / (toneLevels - 1)
-      const boundary = silhouette && neighbors >= 2 ? 0.44 : 0
-      const darkEdge = Math.max(boundary, brighterNeighbor - outline.threshold, 0)
-      const tone = (0.32 * adjusted + 0.68 * stepped) * (1 - outline.strength * darkEdge)
-      // 暖色偏移只调彩度分量；等比例缩小越色域的彩度，避免独立钳制 RGB 改变色相。
-      const warm = grade.warmth * Math.min(1, 4 * tone * (1 - tone))
-      const dr = (r - light) * grade.saturation + 0.55 * warm
-      const dg = (g - light) * grade.saturation + 0.08 * warm
-      const db = (b - light) * grade.saturation - 0.8 * warm
-      const offset = luma(dr, dg, db)
-      const scale = Math.min(
-        1,
-        channelScale(dr - offset, tone),
-        channelScale(dg - offset, tone),
-        channelScale(db - offset, tone)
+  const transform = (L, a, b, darken) => {
+    let l = clamp01((L - 0.5) * settings.contrast * contrastFactor + 0.5)
+    const aa = a * settings.chromaScale
+    const bb = b * settings.chromaScale + settings.warmth
+    if (settings.toneLevels) {
+      const levels = settings.toneLevels
+      l = Math.round(l * (levels - 1)) / (levels - 1)
+    }
+    // 亮度是用户级调整,放在色阶量化之后,避免刚好卡在档位边界时完全无效。
+    l = clamp01(l + brightnessShift)
+    // 轮廓强度只压暗主体外缘,不生成黑色描边,也不把内部色边整片加深。
+    l = clamp01(l - darken)
+    return [l, aa, bb]
+  }
+
+  for (let cell = 0; cell < cellCount; cell += 1) {
+    if (coverage[cell] <= 0) continue
+    const darken = isSilhouette(features, cell) ? settings.outlineStrength * 0.06 : 0
+    const mean = transform(
+      meanOklab[cell * 3],
+      meanOklab[cell * 3 + 1],
+      meanOklab[cell * 3 + 2],
+      darken
+    )
+    nextMean[cell * 3] = mean[0]
+    nextMean[cell * 3 + 1] = mean[1]
+    nextMean[cell * 3 + 2] = mean[2]
+    const [r, g, b] = oklabToRgb(mean[0], mean[1], mean[2])
+    rgb[cell * 4] = r
+    rgb[cell * 4 + 1] = g
+    rgb[cell * 4 + 2] = b
+    rgb[cell * 4 + 3] = 255
+    for (let sub = 0; sub < stride; sub += 1) {
+      const slot = cell * stride + sub
+      if (sampleWeight[slot] <= 0) continue
+      const transformed = transform(
+        sampleOklab[slot * 3],
+        sampleOklab[slot * 3 + 1],
+        sampleOklab[slot * 3 + 2],
+        darken
       )
-      data[i] = (tone + (dr - offset) * scale) * 255
-      data[i + 1] = (tone + (dg - offset) * scale) * 255
-      data[i + 2] = (tone + (db - offset) * scale) * 255
-      data[i + 3] = 255
+      nextSamples[slot * 3] = transformed[0]
+      nextSamples[slot * 3 + 1] = transformed[1]
+      nextSamples[slot * 3 + 2] = transformed[2]
     }
   }
-  return { data, width, height, edgeMap, pixelStyle: id }
+
+  return {
+    features: { ...features, meanOklab: nextMean, sampleOklab: nextSamples },
+    rgb,
+  }
 }
 
-function channelScale(delta, tone) {
-  if (delta > 0) return (1 - tone) / delta
-  if (delta < 0) return tone / -delta
-  return 1
+/**
+ * 兼容入口:对已经采样过的 RGBA 网格做风格化,返回 RGBA、边缘图与尺寸。
+ * 新流水线请直接组合 extractGridFeatures → smoothGridFeatures →
+ * applyStyleColorTransform,避免先压回 RGBA 再解析。
+ */
+export function applyPixelStyleToImageData(
+  grid,
+  { pixelStyle, settings: inputSettings, brightness = 0, contrast = 0, backgroundMask } = {}
+) {
+  validateImage(grid, PIXEL_STYLE_MAX_GRID_SIZE)
+  const settings = inputSettings ?? normalizePixelStyleSettings(pixelStyle)
+  const features = featuresFromRgbaGrid(grid, backgroundMask)
+  const smoothed = smoothGridFeatures(features, settings)
+  const transformed = applyStyleColorTransform(smoothed, settings, { brightness, contrast })
+  return {
+    data: transformed.rgb,
+    width: grid.width,
+    height: grid.height,
+    edgeMap: transformed.features.edgeStrength,
+    pixelStyle: settings.styleId,
+  }
 }

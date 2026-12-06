@@ -303,9 +303,10 @@ function computeEdges(context) {
   for (let i = 0; i < cellCount; i += 1) {
     gradientMean[i] = gradientCount[i] > 0 ? gradientSum[i] / gradientCount[i] : 0
   }
-  const gradientWhite = Math.max(1e-6, percentile(Array.from(gradientMean), 0.95))
+  const gradientWhite = Math.max(0.04, percentile(Array.from(gradientMean), 0.95))
 
-  // 相邻格边界:OKLab 距离按同一 95 分位归一化;透明边界直接视为轮廓。
+  // 相邻格边界:OKLab 距离先减去绝对下限再按白点归一化,避免平滑渐变被
+  // 「分位数归一化」整体放大成满强度边缘;透明边界直接视为轮廓。
   const rightRaw = new Float32Array(cellCount)
   const downRaw = new Float32Array(cellCount)
   const boundaryValues = []
@@ -326,20 +327,25 @@ function computeEdges(context) {
       }
     }
   }
-  const boundaryWhite = boundaryValues.length ? Math.max(1e-6, percentile(boundaryValues, 0.95)) : 1
+  const boundaryWhite = boundaryValues.length ? Math.max(0.06, percentile(boundaryValues, 0.95)) : 1
 
   for (let y = 0; y < gridHeight; y += 1) {
     for (let x = 0; x < gridWidth; x += 1) {
       const cell = y * gridWidth + x
       if (coverage[cell] <= 0) continue
-      edgeRight[cell] = rightRaw[cell] > 0 ? Math.min(1, rightRaw[cell] / boundaryWhite) : 0
-      edgeDown[cell] = downRaw[cell] > 0 ? Math.min(1, downRaw[cell] / boundaryWhite) : 0
+      edgeRight[cell] = edgeLevel(rightRaw[cell], boundaryWhite)
+      edgeDown[cell] = edgeLevel(downRaw[cell], boundaryWhite)
       const left = x > 0 ? edgeRight[cell - 1] : 0
       const up = y > 0 ? edgeDown[cell - gridWidth] : 0
-      const gradient = Math.min(1, gradientMean[cell] / gradientWhite)
+      const gradient = edgeLevel(gradientMean[cell], gradientWhite, 0.004)
       edgeStrength[cell] = Math.max(gradient, edgeRight[cell], edgeDown[cell], left, up)
     }
   }
+}
+
+function edgeLevel(value, white, floor = 0.01) {
+  if (!(value > floor)) return 0
+  return Math.min(1, (value - floor) / Math.max(1e-6, white - floor))
 }
 
 function boundaryDistance(coverage, meanOklab, threshold, a, b) {
