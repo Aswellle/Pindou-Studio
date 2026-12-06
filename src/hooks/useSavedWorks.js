@@ -109,6 +109,22 @@ const isMissingMetadataColumn = error => {
   if (code !== 'PGRST204' && code !== '42703') return false
   return /source_kind|schema_version|visibility/.test(text)
 }
+
+/**
+ * 判断错误是否「来源类别不在数据库约束允许的集合里」。
+ *
+ * 新增来源类别要先有迁移(0044 放开 pixel-art-quantized)才能写入。前端若先于
+ * 迁移到达,带着新来源的作品会被 works_source_kind_check 拒绝 —— 与缺列同理,
+ * 来源是附加信息,作品本体必须照常落库。只认这一个约束:其它约束报 23514
+ * 说明数据本身有问题,重试也不会成功。
+ */
+const isUnsupportedSourceKind = error => {
+  if (!error) return false
+  return String(error.code || '') === '23514' && /works_source_kind_check/.test(String(error.message || ''))
+}
+
+/** 元数据暂时写不进去(缺列,或来源类别未被约束接受):去掉元数据重试 */
+const isMetadataUnavailable = error => isMissingMetadataColumn(error) || isUnsupportedSourceKind(error)
 // 登录迁移去重键:与 0017_works.sql 的唯一索引 (user_id, saved_at, name) 对应
 const dedupKey = w => `${w.savedAt}|${w.name}`
 
@@ -250,8 +266,8 @@ export function useSavedWorks(user, { cloudActive = true } = {}) {
                 )
                 .select()
             let { data: pushed, error: insErr } = await pushRows(toPush.map(w => workToRow(w)))
-            // 迁移 0024 未执行:去掉元数据列重试,作品本体照常迁移
-            if (insErr && isMissingMetadataColumn(insErr)) {
+            // 元数据列缺失或来源类别未被约束接受:去掉元数据重试,作品本体照常迁移
+            if (insErr && isMetadataUnavailable(insErr)) {
               ;({ data: pushed, error: insErr } = await pushRows(
                 toPush.map(w => workToRow(w, { includeMetadata: false }))
               ))
@@ -363,8 +379,8 @@ export function useSavedWorks(user, { cloudActive = true } = {}) {
               .select()
               .single()
           let { data, error } = await insert(true)
-          // 迁移 0024 未执行:退化为不写元数据重试,作品本体不能因此存不下来
-          if (error && isMissingMetadataColumn(error)) {
+          // 元数据列缺失或来源类别未被约束接受:退化为不写元数据重试,作品本体不能因此存不下来
+          if (error && isMetadataUnavailable(error)) {
             ;({ data, error } = await insert(false))
           }
           if (error) throw error

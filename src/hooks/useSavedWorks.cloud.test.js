@@ -7,14 +7,17 @@ import { renderHook, act, cleanup, waitFor } from '@testing-library/react'
  * 覆盖两件在真实云端才会暴露的事:
  *   1. 来源类别与项目模型版本确实被写进 works 行(否则「导入 → 保存 → 重开」
  *      的来源信息只存在本地,换设备就丢);
- *   2. 迁移 0024 尚未执行时(列不存在),保存**不得整体失败** ——
- *      元数据是附加信息,作品本体(canvas_data/尺寸/色卡)必须照常落库。
- *      这里用假客户端模拟 PostgREST 的 PGRST204。
+ *   2. 元数据暂时写不进去时,保存**不得整体失败** —— 元数据是附加信息,
+ *      作品本体(canvas_data/尺寸/色卡)必须照常落库。两种情形:
+ *      迁移 0024 尚未执行(列不存在),用假客户端模拟 PostgREST 的 PGRST204;
+ *      新增来源类别先于迁移 0044 到达(被 works_source_kind_check 拒绝),模拟 23514。
  */
 
 const cloud = {
   rows: [],
   missingColumns: new Set(),
+  // 非 null 时模拟数据库的来源白名单约束(迁移 0044 未执行的库里没有 pixel-art-quantized)
+  allowedSourceKinds: null,
   inserted: [], // 每次 insert 调用(含失败重试),用于断言重试确实发生
   upserted: [],
   failNext: null, // 强制下一次写入返回该错误(模拟真实业务失败)
@@ -27,10 +30,29 @@ const missingError = col => ({
   details: null,
 })
 
-/** 把待写入行按「已存在列」裁剪;缺列时返回错误 */
+/** 0044 之前 works 表允许的来源(0033 的白名单) */
+const SOURCE_KINDS_BEFORE_0044 = [
+  'blank',
+  'photo-quantized',
+  'chart-import',
+  'native-file',
+  'gallery-copy',
+  'shared-copy',
+]
+
+/** 把待写入行按「已存在列」「来源白名单」裁剪;不满足时返回错误 */
 function applyRow(row) {
   for (const col of cloud.missingColumns) {
     if (Object.hasOwn(row, col)) return { error: missingError(col) }
+  }
+  if (cloud.allowedSourceKinds && row.source_kind && !cloud.allowedSourceKinds.includes(row.source_kind)) {
+    return {
+      error: {
+        code: '23514',
+        message: 'new row for relation "works" violates check constraint "works_source_kind_check"',
+        details: 'Failing row contains (...).',
+      },
+    }
   }
   return { row: { id: `row-${cloud.rows.length + 1}`, ...row } }
 }
@@ -103,6 +125,7 @@ const blank = (w, h) => Array.from({ length: h }, () => Array.from({ length: w }
 beforeEach(() => {
   cloud.rows = []
   cloud.missingColumns = new Set()
+  cloud.allowedSourceKinds = null
   cloud.inserted = []
   cloud.upserted = []
   cloud.failNext = null
@@ -209,6 +232,58 @@ describe('useSavedWorks · 云端元数据列(迁移 0024)', () => {
     spy.mockRestore()
   })
 
+  it('数据库尚不接受新来源类别时自动降级重试,作品本体仍保存成功', async () => {
+    // 前端先于迁移 0044 到达:数据库的来源白名单里还没有 pixel-art-quantized
+    cloud.allowedSourceKinds = SOURCE_KINDS_BEFORE_0044
+    const { result } = renderHook(() => useSavedWorks(USER))
+
+    let ok
+    await act(async () => {
+      ok = await result.current.saveWork({
+        id: 6,
+        name: '新来源的作品',
+        canvasData: blank(9, 9),
+        paletteId: 'perler',
+        savedAt: '2026-10-19T00:00:00.000Z',
+        sourceKind: 'pixel-art-quantized',
+      })
+    })
+
+    expect(ok).toMatchObject({ id: 'row-1', name: '新来源的作品' })
+    expect(cloud.inserted).toHaveLength(2)
+    expect(cloud.inserted[0].source_kind).toBe('pixel-art-quantized')
+    // 重试时不写来源(存成历史行的 NULL),而不是冒充成别的来源
+    expect(cloud.inserted[1]).not.toHaveProperty('source_kind')
+    expect(cloud.inserted[1].canvas_data).toHaveLength(9)
+    // 读回的作品不带来源。这里断言返回值而不读 works 状态:登录时的云端列表加载
+    // 在本用例里晚于保存完成,会把状态覆盖回加载时的列表。
+    expect(ok.sourceKind).toBeNull()
+  })
+
+  it('其它约束报 23514 不会被当成来源问题,如实失败不重试', async () => {
+    cloud.failNext = {
+      code: '23514',
+      message: 'new row for relation "works" violates check constraint "works_some_other_check"',
+    }
+    const { result } = renderHook(() => useSavedWorks(USER))
+
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let ok
+    await act(async () => {
+      ok = await result.current.saveWork({
+        id: 7,
+        name: '别的约束',
+        canvasData: blank(9, 9),
+        paletteId: 'perler',
+        savedAt: '2026-10-19T00:00:00.000Z',
+      })
+    })
+
+    expect(ok).toBe(false)
+    expect(cloud.inserted).toHaveLength(1)
+    spy.mockRestore()
+  })
+
   it('登录迁移的 upsert 同样在缺列时降级,不阻断本地作品上云', async () => {
     cloud.missingColumns = new Set(['schema_version'])
     localStorage.setItem(
@@ -238,6 +313,38 @@ describe('useSavedWorks · 云端元数据列(迁移 0024)', () => {
     // 迁移成功后才清空本机(失败时保留)
     expect(localStorage.getItem('saved-works')).toBeNull()
     expect(result.current.syncCount).toBe(1)
+  })
+
+  it('登录迁移遇到数据库尚不接受的来源类别时同样降级,不阻断本地作品上云', async () => {
+    cloud.allowedSourceKinds = SOURCE_KINDS_BEFORE_0044
+    localStorage.setItem(
+      'saved-works',
+      JSON.stringify([
+        {
+          id: 8,
+          name: '本机的像素图纸',
+          canvasData: blank(9, 9),
+          gridSize: 9,
+          paletteId: 'perler',
+          savedAt: '2026-10-19T00:00:00.000Z',
+          sourceKind: 'pixel-art-quantized',
+        },
+      ])
+    )
+
+    const { result } = renderHook(() => useSavedWorks(USER))
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    // 整批 upsert 因一件新来源作品被拒 → 去掉元数据重试,而不是让整个登录同步失败
+    expect(cloud.upserted).toHaveLength(2)
+    expect(cloud.upserted[0][0].source_kind).toBe('pixel-art-quantized')
+    expect(cloud.upserted[1][0]).not.toHaveProperty('source_kind')
+    expect(cloud.upserted[1][0].canvas_data).toHaveLength(9)
+    expect(localStorage.getItem('saved-works')).toBeNull()
+    expect(result.current.syncCount).toBe(1)
+    expect(result.current.worksError).toBeNull()
   })
 })
 
