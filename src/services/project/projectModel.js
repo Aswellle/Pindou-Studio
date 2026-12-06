@@ -26,6 +26,7 @@ export const MAX_GRID_CELLS = MAX_GRID_DIMENSION * MAX_GRID_DIMENSION
 export const SOURCE_KINDS = Object.freeze([
   'blank',
   'photo-quantized',
+  'pixel-art-quantized',
   'chart-import',
   'native-file',
   'gallery-copy',

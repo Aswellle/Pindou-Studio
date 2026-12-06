@@ -719,6 +719,7 @@
     "workSource": {
       "blank": "空白创作",
       "photo-quantized": "图片转图纸",
+      "pixel-art-quantized": "Q 版像素画",
       "chart-import": "图纸导入",
       "native-file": "文件导入",
       "gallery-copy": "图库复制",
@@ -1667,6 +1668,7 @@
     "sourceKinds": {
       "blank": "空白新建",
       "photo-quantized": "照片转换",
+      "pixel-art-quantized": "Q 版像素画",
       "chart-import": "图片识别",
       "native-file": "导入的文件",
       "gallery-copy": "图库复制",

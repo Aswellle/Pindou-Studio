@@ -719,6 +719,7 @@
     "workSource": {
       "blank": "Blank",
       "photo-quantized": "Photo to pattern",
+      "pixel-art-quantized": "Stylized pixel art",
       "chart-import": "Chart import",
       "native-file": "File import",
       "gallery-copy": "Gallery copy",
@@ -1667,6 +1668,7 @@
     "sourceKinds": {
       "blank": "New blank",
       "photo-quantized": "From a photo",
+      "pixel-art-quantized": "Stylized pixel art",
       "chart-import": "From an image",
       "native-file": "Imported file",
       "gallery-copy": "Copied from gallery",

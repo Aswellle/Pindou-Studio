@@ -831,8 +831,9 @@ export default function App() {
       row.map(cell => resolveToHexAllPalettes(cell, palette))
     )
     replaceCanvas(resolvedData)
-    // 画布内容来自照片量化(复用既有 Worker 管线),保存时如实记录来源
-    setCanvasSource('photo-quantized')
+    // 与旧调用兼容；量化入口只允许真实图像和 Q 版两种来源。
+    const isPixelArt = options.sourceKind === 'pixel-art-quantized' || options.renderMode === 'chibi'
+    setCanvasSource(isPixelArt ? 'pixel-art-quantized' : 'photo-quantized')
     if (options.palette) setCurrentPalette(options.palette)
     // 不再在这里 navigate('/'):图片转拼豆是独立页面,应用完成后由该页面的 onClose
     // 负责返回(历史回退/深链兜底)。两处各自导航会互相抵消,把用户留在转换页。

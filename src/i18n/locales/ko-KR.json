@@ -719,6 +719,7 @@
     "workSource": {
       "blank": "새로 만들기",
       "photo-quantized": "사진 변환",
+      "pixel-art-quantized": "픽셀 아트",
       "chart-import": "도안 가져오기",
       "native-file": "파일 가져오기",
       "gallery-copy": "갤러리 복사",
@@ -1667,6 +1668,7 @@
     "sourceKinds": {
       "blank": "새로 만들기",
       "photo-quantized": "사진에서 변환",
+      "pixel-art-quantized": "픽셀 아트",
       "chart-import": "이미지에서 인식",
       "native-file": "가져온 파일",
       "gallery-copy": "갤러리에서 복사",

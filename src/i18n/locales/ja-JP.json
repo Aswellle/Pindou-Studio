@@ -719,6 +719,7 @@
     "workSource": {
       "blank": "新規作成",
       "photo-quantized": "写真から図案",
+      "pixel-art-quantized": "ドット絵風",
       "chart-import": "図案取り込み",
       "native-file": "ファイル取り込み",
       "gallery-copy": "ギャラリーから複製",
@@ -1667,6 +1668,7 @@
     "sourceKinds": {
       "blank": "新規作成",
       "photo-quantized": "写真から変換",
+      "pixel-art-quantized": "ドット絵風",
       "chart-import": "画像から認識",
       "native-file": "取り込んだファイル",
       "gallery-copy": "ギャラリーから複製",

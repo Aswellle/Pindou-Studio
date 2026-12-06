@@ -116,26 +116,29 @@ afterEach(() => {
 })
 
 describe('useSavedWorks · 云端元数据列(迁移 0024)', () => {
-  it('保存时写入来源类别与项目模型版本,返回的作品带回来源', async () => {
-    const { result } = renderHook(() => useSavedWorks(USER))
+  it.each(['chart-import', 'photo-quantized', 'pixel-art-quantized', 'shared-copy'])(
+    '保存及云端读回均保留来源 %s',
+    async sourceKind => {
+      const { result } = renderHook(() => useSavedWorks(USER))
 
-    await act(async () => {
-      await result.current.saveWork({
-        id: 1,
-        name: '导入的图纸',
-        canvasData: blank(12, 10),
-        gridSize: 12,
-        paletteId: 'mard',
-        savedAt: '2026-10-19T00:00:00.000Z',
-        sourceKind: 'chart-import',
+      await act(async () => {
+        await result.current.saveWork({
+          id: 1,
+          name: '导入的图纸',
+          canvasData: blank(12, 10),
+          gridSize: 12,
+          paletteId: 'mard',
+          savedAt: '2026-10-19T00:00:00.000Z',
+          sourceKind,
+        })
       })
-    })
 
-    const [row] = cloud.inserted
-    expect(row.source_kind).toBe('chart-import')
-    expect(row.schema_version).toBe(1)
-    expect(result.current.works[0].sourceKind).toBe('chart-import')
-  })
+      const [row] = cloud.inserted
+      expect(row.source_kind).toBe(sourceKind)
+      expect(row.schema_version).toBe(1)
+      expect(result.current.works[0].sourceKind).toBe(sourceKind)
+    }
+  )
 
   it('手绘作品不写 source_kind(避免把「无来源」写成假来源)', async () => {
     const { result } = renderHook(() => useSavedWorks(USER))
