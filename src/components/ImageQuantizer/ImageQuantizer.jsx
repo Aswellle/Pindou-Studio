@@ -10,7 +10,7 @@ import { recommendGridSize, suggestMaxColorsForGrid } from '../../utils/autoGrid
 import { checkImageFile, checkImagePixels, readImageHead, isHeicFile } from '../../utils/imageGuard'
 import { heicToPngBlob } from '../../utils/imageFormats'
 import { DEFAULT_PIXEL_STYLE, getPixelStylePreset } from '../../services/imageStyles/pixelStylePresets.js'
-import { pixelStyleFingerprintForSettings } from '../../services/imageStyles/pixelStyleFingerprint.js'
+import { pixelStyleFingerprintForSettings } from '../../services/imageStyles/pixelStyleFingerprintForSettings.js'
 import { PixelStylePicker, QuantizerModeSwitch } from './PixelStyleControls'
 import './ImageQuantizer.css'
 

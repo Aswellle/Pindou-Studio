@@ -4,7 +4,7 @@ import {
   getPixelStylePreset,
   resolvePixelStyleSourceSize,
 } from '../services/imageStyles/pixelStylePresets.js'
-import { pixelStyleFingerprintForSettings } from '../services/imageStyles/pixelStyleFingerprint.js'
+import { pixelStyleFingerprintForSettings } from '../services/imageStyles/pixelStyleFingerprintForSettings.js'
 import { isSvgFile, ensureSvgSize } from '../utils/imageGuard'
 
 export function useImageQuantizer() {

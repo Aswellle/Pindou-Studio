@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
-import { pixelStyleFingerprintForSettings } from '../../services/imageStyles/pixelStyleFingerprint.js'
+import { pixelStyleFingerprintForSettings } from '../../services/imageStyles/pixelStyleFingerprintForSettings.js'
 import ImageQuantizer from './ImageQuantizer'
 
 const { generate, cancelGeneration } = vi.hoisted(() => ({ generate: vi.fn(), cancelGeneration: vi.fn() }))

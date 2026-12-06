@@ -10,12 +10,7 @@
  * stale 判断比较完整字符串,不依赖 hash 抗碰撞。
  */
 
-import { getPalette } from '../../data/palettes/index.js'
-import {
-  getPixelStylePreset,
-  normalizePixelStyleSettings,
-  PIXEL_ENGINE_VERSION,
-} from './pixelStylePresets.js'
+import { PIXEL_ENGINE_VERSION } from './pixelStylePresets.js'
 
 function stableValue(value) {
   if (value === null || typeof value === 'boolean' || typeof value === 'string') {
@@ -86,38 +81,5 @@ export function createPixelStyleFingerprint({
     contrast,
     removeBackground,
     settings,
-  })
-}
-
-/**
- * 供 UI / Hook 使用的便捷入口:按 styleId 与 paletteId 解析预设与色卡,
- * 与 Worker 内部用同一组字段计算,双方结果可以直接比较。
- */
-export function pixelStyleFingerprintForSettings({
-  styleId,
-  gridWidth,
-  gridHeight,
-  paletteId,
-  maxColors,
-  brightness = 0,
-  contrast = 0,
-  removeBackground = true,
-  seed = 0,
-}) {
-  const preset = getPixelStylePreset(styleId)
-  const palette = getPalette(paletteId)
-  return createPixelStyleFingerprint({
-    styleId: preset.id,
-    styleVersion: preset.version,
-    gridWidth,
-    gridHeight,
-    paletteId,
-    paletteRevision: paletteRevisionOf(palette.colors),
-    seed,
-    maxColors,
-    brightness,
-    contrast,
-    removeBackground,
-    settings: normalizePixelStyleSettings(preset.id),
   })
 }

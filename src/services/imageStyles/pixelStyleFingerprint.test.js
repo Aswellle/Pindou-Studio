@@ -4,9 +4,9 @@ import {
   createPixelStyleFingerprint,
   hashString,
   paletteRevisionOf,
-  pixelStyleFingerprintForSettings,
   stableSerialize,
 } from './pixelStyleFingerprint.js'
+import { pixelStyleFingerprintForSettings } from './pixelStyleFingerprintForSettings.js'
 import { normalizePixelStyleSettings, PIXEL_ENGINE_VERSION } from './pixelStylePresets.js'
 
 const BASE = {

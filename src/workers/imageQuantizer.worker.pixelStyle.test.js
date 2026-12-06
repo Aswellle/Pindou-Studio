@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PERLER_PALETTE } from '../data/palettes/perler.js'
 import { PIXEL_STYLE_IDS } from '../services/imageStyles/pixelStylePresets.js'
-import { pixelStyleFingerprintForSettings } from '../services/imageStyles/pixelStyleFingerprint.js'
+import { pixelStyleFingerprintForSettings } from '../services/imageStyles/pixelStyleFingerprintForSettings.js'
 
 const DEFAULTS = {
   gridWidth: 21,
