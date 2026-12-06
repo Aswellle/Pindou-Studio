@@ -83,10 +83,7 @@ describe('OKLab 风格颜色变换', () => {
   })
 
   it('只压暗主体外缘，透明格保持空白', () => {
-    const source = image(6, 6, (x, y) => {
-      if (x < 2) return [0, 0, 0, 0]
-      return [190, 120, 80, 255]
-    })
+    const source = image(6, 6, x => (x < 2 ? [0, 0, 0, 0] : [190, 120, 80, 255]))
     const features = extractGridFeatures(source, 6, 6)
     const sprite = normalizePixelStyleSettings('sprite')
     const transformed = applyStyleColorTransform(features, sprite).features
