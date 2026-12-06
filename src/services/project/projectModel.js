@@ -80,7 +80,9 @@ export function createProjectId() {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
       return crypto.randomUUID()
     }
-  } catch { /* 落到回退分支 */ }
+  } catch {
+    /* 落到回退分支 */
+  }
   return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
@@ -128,7 +130,7 @@ export function createProject({
     grid: {
       width,
       height,
-      cells: Array.isArray(cells) ? cells.map((row) => (Array.isArray(row) ? [...row] : [])) : [],
+      cells: Array.isArray(cells) ? cells.map(row => (Array.isArray(row) ? [...row] : [])) : [],
     },
     palette: {
       paletteId: paletteId || 'perler',
@@ -194,7 +196,10 @@ export function validateProject(input, options = {}) {
   //     把「宽度写错了」这个唯一根因淹掉;而声明 width=3、各行是 3/3/1 时,
   //     数据确实不齐,行长度错误是独立信息,应当保留。
   let widthUsable = true
-  for (const [label, value] of [['width', width], ['height', height]]) {
+  for (const [label, value] of [
+    ['width', width],
+    ['height', height],
+  ]) {
     if (!Number.isInteger(value) || value <= 0) {
       errors.push(err(PROJECT_ERROR_CODES.INVALID_DIMENSION, label))
       if (label === 'width') widthUsable = false
@@ -223,7 +228,7 @@ export function validateProject(input, options = {}) {
   const dataRagged = rowLens.size > 1
 
   // 只有在 width 可信、且「不齐是真实存在的」时才逐行报告。
-  const checkRowLength = widthUsable && (width >= minDimension && width <= maxDimension || dataRagged)
+  const checkRowLength = widthUsable && ((width >= minDimension && width <= maxDimension) || dataRagged)
 
   for (let y = 0; y < cells.length; y++) {
     const row = cells[y]
@@ -238,17 +243,21 @@ export function validateProject(input, options = {}) {
       const cell = row[x]
       if (cell === null) continue
       if (typeof cell !== 'string' || !HEX_RE.test(cell)) {
-        errors.push(err(PROJECT_ERROR_CODES.INVALID_COLOR, `(${y + 1},${x + 1}): ${String(cell).slice(0, 12)}`))
+        errors.push(
+          err(PROJECT_ERROR_CODES.INVALID_COLOR, `(${y + 1},${x + 1}): ${String(cell).slice(0, 12)}`)
+        )
       }
     }
   }
 
-  if (isPlainObject(input.source) && input.source.kind != null
-    && !SOURCE_KINDS.includes(input.source.kind)) {
+  if (isPlainObject(input.source) && input.source.kind != null && !SOURCE_KINDS.includes(input.source.kind)) {
     errors.push(err(PROJECT_ERROR_CODES.INVALID_SOURCE_KIND, String(input.source.kind)))
   }
-  if (isPlainObject(input.privacy) && input.privacy.visibility != null
-    && !VISIBILITIES.includes(input.privacy.visibility)) {
+  if (
+    isPlainObject(input.privacy) &&
+    input.privacy.visibility != null &&
+    !VISIBILITIES.includes(input.privacy.visibility)
+  ) {
     errors.push(err(PROJECT_ERROR_CODES.INVALID_VISIBILITY, String(input.privacy.visibility)))
   }
 
@@ -268,7 +277,7 @@ export function normalizeProject(input, options = {}) {
   if (!result.ok) return null
 
   const { width, height } = input.grid
-  const cells = input.grid.cells.map((row) => row.map((cell) => (cell === null ? null : cell.toUpperCase())))
+  const cells = input.grid.cells.map(row => row.map(cell => (cell === null ? null : cell.toUpperCase())))
   const base = createProject({
     cells,
     name: input.name,

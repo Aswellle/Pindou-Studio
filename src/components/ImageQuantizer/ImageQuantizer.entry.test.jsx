@@ -19,21 +19,38 @@ vi.mock('../../hooks/useImageQuantizer', () => ({
 // 结果预览/放大画布在 jsdom 里跑不了 2d:桩掉 getContext
 function installMock2d() {
   const ctx = {
-    fillStyle: '', strokeStyle: '', lineWidth: 1,
-    fillRect: () => {}, clearRect: () => {}, drawImage: () => {},
-    beginPath: () => {}, moveTo: () => {}, lineTo: () => {}, stroke: () => {},
-    arc: () => {}, fill: () => {}, save: () => {}, restore: () => {},
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    fillRect: () => {},
+    clearRect: () => {},
+    drawImage: () => {},
+    beginPath: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
+    stroke: () => {},
+    arc: () => {},
+    fill: () => {},
+    save: () => {},
+    restore: () => {},
     getImageData: () => ({ data: new Uint8ClampedArray(4) }),
     createRadialGradient: () => ({ addColorStop: () => {} }),
-    setTransform: () => {}, scale: () => {}, translate: () => {},
+    setTransform: () => {},
+    scale: () => {},
+    translate: () => {},
   }
   const orig = HTMLCanvasElement.prototype.getContext
   HTMLCanvasElement.prototype.getContext = () => ctx
-  return () => { HTMLCanvasElement.prototype.getContext = orig }
+  return () => {
+    HTMLCanvasElement.prototype.getContext = orig
+  }
 }
 
 const RESULT = {
-  canvasData: [[null, '#FFFFFF'], ['#FFFFFF', null]],
+  canvasData: [
+    [null, '#FFFFFF'],
+    ['#FFFFFF', null],
+  ],
   colorStats: { P1: 2 },
   width: 2,
   height: 2,
@@ -62,7 +79,9 @@ function renderQuantizer() {
   return { onApply, onEnterEditor, onClose }
 }
 
-beforeAll(async () => { await i18n.changeLanguage('zh-CN') })
+beforeAll(async () => {
+  await i18n.changeLanguage('zh-CN')
+})
 afterEach(() => {
   cleanup()
   useImageQuantizer.current = null

@@ -2325,8 +2325,7 @@
     "previewAfter": "이후",
     "confirmExecute": "실행",
     "reduceExplainer": "사진 변환에는 비슷한 색이 수십 가지 생기기 쉽습니다. 유사색을 병합하면 모양과 총 개수는 거의 그대로인 채 구입할 색 종류를 줄일 수 있습니다."
-  }
-,
+  },
   "toolsPage": {
     "faqTitle": "자주 묻는 질문",
     "relatedTutorials": "관련 튜토리얼",

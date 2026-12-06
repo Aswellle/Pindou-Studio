@@ -2325,8 +2325,7 @@
     "previewAfter": "处理后",
     "confirmExecute": "确认执行",
     "reduceExplainer": "照片转换常常带出几十种相近颜色。合并相近色会把相似颜色并成一种：图案几乎看不出变化、用豆总数不变，但需要买的颜色种类立刻变少。"
-  }
-,
+  },
   "toolsPage": {
     "faqTitle": "常见问题",
     "relatedTutorials": "相关教程",
