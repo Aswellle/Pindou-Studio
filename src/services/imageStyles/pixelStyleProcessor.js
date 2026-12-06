@@ -229,7 +229,8 @@ function sharedBoundary(features, cell, dx, dy) {
 export function smoothGridFeatures(features, settings) {
   const strength = settings.smoothingStrength
   if (!(strength > 0)) return features
-  const { width, height, cellCount, meanOklab, coverage, sampleOklab, sampleWeight, samplesPerAxis } = features
+  const { width, height, cellCount, meanOklab, coverage, sampleOklab, sampleWeight, samplesPerAxis } =
+    features
   const nextMean = Float32Array.from(meanOklab)
   const sigma = 0.12
   const twoSigmaSq = 2 * sigma * sigma
@@ -329,12 +330,7 @@ export function applyStyleColorTransform(features, settings, adjustments = {}) {
   for (let cell = 0; cell < cellCount; cell += 1) {
     if (coverage[cell] <= 0) continue
     const darken = isSilhouette(features, cell) ? settings.outlineStrength * 0.06 : 0
-    const mean = transform(
-      meanOklab[cell * 3],
-      meanOklab[cell * 3 + 1],
-      meanOklab[cell * 3 + 2],
-      darken
-    )
+    const mean = transform(meanOklab[cell * 3], meanOklab[cell * 3 + 1], meanOklab[cell * 3 + 2], darken)
     nextMean[cell * 3] = mean[0]
     nextMean[cell * 3 + 1] = mean[1]
     nextMean[cell * 3 + 2] = mean[2]

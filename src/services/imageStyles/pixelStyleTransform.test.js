@@ -12,12 +12,15 @@ function image(width, height, pixel) {
   return { data, width, height }
 }
 
-const cellLab = (features, cell) =>
-  Array.from(features.meanOklab.subarray(cell * 3, cell * 3 + 3))
+const cellLab = (features, cell) => Array.from(features.meanOklab.subarray(cell * 3, cell * 3 + 3))
 
 describe('边缘感知特征平滑', () => {
   it('smoothingStrength=0 是严格 no-op', () => {
-    const features = extractGridFeatures(image(8, 8, () => [120, 90, 60, 255]), 8, 8)
+    const features = extractGridFeatures(
+      image(8, 8, () => [120, 90, 60, 255]),
+      8,
+      8
+    )
     const settings = normalizePixelStyleSettings('polished', { smoothingStrength: 0 })
     expect(smoothGridFeatures(features, settings)).toBe(features)
   })
