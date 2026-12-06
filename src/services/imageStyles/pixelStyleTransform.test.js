@@ -71,11 +71,13 @@ describe('OKLab 风格颜色变换', () => {
     )
     const retro = normalizePixelStyleSettings('retro')
     const stepped = applyStyleColorTransform(features, retro).features
+    const bands = retro.toneLevels - 1
     const levels = new Set()
     for (let cell = 0; cell < 24; cell += 1) {
       const L = cellLab(stepped, cell)[0]
-      levels.add(Math.round(L * 3) / 3)
-      expect(Math.abs(L - Math.round(L * 3) / 3)).toBeLessThan(1e-5)
+      const banded = Math.round(L * bands) / bands
+      levels.add(banded)
+      expect(Math.abs(L - banded)).toBeLessThan(1e-5)
     }
     expect(levels.size).toBeGreaterThan(1)
     const brighter = applyStyleColorTransform(features, retro, { brightness: 10 }).features

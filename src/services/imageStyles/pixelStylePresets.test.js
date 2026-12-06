@@ -46,7 +46,7 @@ describe('像素风格预设注册表', () => {
     expect(settings).toMatchObject({
       engineVersion: PIXEL_ENGINE_VERSION,
       styleId: 'retro',
-      styleVersion: 2,
+      styleVersion: getPixelStylePreset('retro').version,
       maxColors: 64,
       smoothingStrength: 0,
       contrast: 1.3,
@@ -56,6 +56,19 @@ describe('像素风格预设注册表', () => {
     })
     expect('unknownField' in settings).toBe(false)
     expect(Object.isFrozen(settings)).toBe(true)
+  })
+
+  it('分档风格的明度档位不少于 5，浅肤色不会被压进灰色一档', () => {
+    // 真实人像校准:4 档时亮度约 0.8 的浅肤色被就近压到 0.667，低彩度的暖色在这个
+    // 亮度上离品牌色卡的灰 / 石色最近，整张脸变灰。5 档及以上浅肤色保持在 0.75 以上。
+    for (const id of PIXEL_STYLE_IDS) {
+      const { toneLevels } = getPixelStylePreset(id).settings
+      if (toneLevels === null) continue
+      expect(toneLevels).toBeGreaterThanOrEqual(5)
+      const skin = 0.8
+      const banded = Math.round(skin * (toneLevels - 1)) / (toneLevels - 1)
+      expect(banded).toBeGreaterThanOrEqual(0.75)
+    }
   })
 
   it('toneLevels 可以显式关闭；非法枚举与非有限数字直接报错', () => {

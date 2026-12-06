@@ -87,11 +87,11 @@ const SETTINGS = {
     ditherPolicy: 'full',
     ditherStrength: 0.55,
     regionMergeStrength: 0.1,
-    contrast: 1.1,
+    contrast: 1.06,
     brightness: 0,
     chromaScale: 1.05,
     warmth: 0.0,
-    toneLevels: 4,
+    toneLevels: 6,
     alphaPolicy: 'preserve-alpha',
     alphaBlankThreshold: 0.35,
     subjectPolicy: 'preserve',
@@ -111,7 +111,7 @@ const SETTINGS = {
     brightness: 0,
     chromaScale: 1.07,
     warmth: 0.0,
-    toneLevels: 4,
+    toneLevels: 6,
     alphaPolicy: 'preserve-alpha',
     alphaBlankThreshold: 0.35,
     subjectPolicy: 'preserve',
@@ -131,7 +131,7 @@ const SETTINGS = {
     brightness: 0,
     chromaScale: 1.0,
     warmth: 0.0,
-    toneLevels: 4,
+    toneLevels: 6,
     alphaPolicy: 'preserve-alpha',
     alphaBlankThreshold: 0.45,
     subjectPolicy: 'alpha-bounds',
@@ -216,11 +216,16 @@ function freezePreset(preset) {
   return Object.freeze(preset)
 }
 
+// 风格版本:默认参数变化后递增,旧结果凭 styleVersion 与 settingsFingerprint 即可识别为过期。
+// retro / chibi / sprite 的明度档位按真实人像校准为 6 档:4 档会把浅肤色压成灰色,
+// 5 档的档位边界正好落在浅色背景与高光里(出现白 / 灰两段背景和脸部白斑),版本为 3。
+const VERSIONS = Object.freeze({ polished: 2, stardew: 2, retro: 3, chibi: 3, sprite: 3 })
+
 const PRESETS = {}
 for (const id of PIXEL_STYLE_IDS) {
   PRESETS[id] = freezePreset({
     id,
-    version: 2,
+    version: VERSIONS[id],
     ...LEGACY[id],
     settings: { ...SETTINGS[id] },
     pipeline: [...PIPELINES[id]],

@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { PERLER_PALETTE } from '../../data/palettes/perler.js'
+import { rgbToOklab } from './colorMath.js'
 import { extractGridFeatures, resolveSubjectBounds } from './pixelGridFeatures.js'
 import { runPixelArtEngine } from './pixelArtPipeline.js'
 import { applyStyleColorTransform, smoothGridFeatures } from './pixelStyleProcessor.js'
@@ -50,10 +51,30 @@ const transparentSprite = image(8, 8, (x, y) =>
 const checker = image(8, 8, (x, y) => ((x + y) % 2 ? [30, 30, 30, 255] : [225, 225, 225, 255]))
 const gradient = image(32, 8, x => [20 + x * 7, 20 + x * 7, 20 + x * 7, 255])
 const singleton = image(8, 8, (x, y) => (x === 3 && y === 3 ? [20, 16, 14, 255] : [200, 150, 120, 255]))
+// 浅肤色人像:几何与 portrait 相同,肤色取偏亮偏冷的粉白(真实人像里最常见的翻车输入)。
+const fairPortrait = image(96, 96, (x, y) => {
+  if (x < 6 || x >= 90 || y < 6 || y >= 90) return [236, 238, 240, 255]
+  const dx = (x - 48) / 27
+  const dy = (y - 54) / 33
+  if (dx * dx + dy * dy <= 1) {
+    if (x >= 35 && x < 39 && y >= 44 && y < 48) return [46, 38, 36, 255]
+    if (x >= 57 && x < 61 && y >= 44 && y < 48) return [46, 38, 36, 255]
+    if (x >= 44 && x < 52 && y >= 68 && y < 71) return [190, 110, 112, 255]
+    return [
+      238 - Math.floor((y - 20) * 0.5),
+      194 - Math.floor((y - 20) * 0.5),
+      182 - Math.floor((y - 20) * 0.45),
+      255,
+    ]
+  }
+  if (y < 40) return [92, 70, 62, 255]
+  if (y >= 82) return [120, 140, 170, 255]
+  return [240, 238, 234, 255]
+})
 
-function run(styleId, source, width, height) {
+function run(styleId, source, width, height, overrides = {}) {
   const preset = getPixelStylePreset(styleId)
-  const settings = normalizePixelStyleSettings(styleId)
+  const settings = normalizePixelStyleSettings(styleId, overrides)
   const subject = resolveSubjectBounds(source, width, height, settings)
   const features = extractGridFeatures(source, width, height, {
     samplingQuality: settings.samplingQuality,
@@ -161,6 +182,36 @@ describe('像素引擎 Golden 样例', () => {
     }
   })
 
+  it('浅肤色在分档风格里落在暖色品牌色，不会整片变成灰 / 石色', () => {
+    // 脸部中心区域的格子(避开眼睛与嘴)。
+    const faceCells = []
+    for (let y = 10; y < 15; y += 1) {
+      for (let x = 8; x < 13; x += 1) faceCells.push(y * 21 + x)
+    }
+    const dominant = (styleId, overrides) => {
+      const { labels, colors } = run(styleId, fairPortrait, 21, 21, overrides)
+      const counts = new Map()
+      for (const cell of faceCells) {
+        const label = labels[cell]
+        if (label === 0xffff) continue
+        counts.set(label, (counts.get(label) ?? 0) + 1)
+      }
+      const [label] = [...counts.entries()].sort((left, right) => right[1] - left[1])[0]
+      const { rgb } = colors[label]
+      const [L, a, b] = rgbToOklab(rgb.r, rgb.g, rgb.b)
+      return { id: colors[label].id, chroma: Math.hypot(a, b), L }
+    }
+    for (const styleId of ['retro', 'chibi', 'sprite']) {
+      const skin = dominant(styleId)
+      // 肤色系(桃、腮红、玫瑰)的彩度都在 0.04 以上;灰 / 石色系的彩度不到 0.015。
+      expect(skin.chroma, `${styleId} 脸部主色 ${skin.id}`).toBeGreaterThan(0.04)
+      expect(skin.L, `${styleId} 脸部主色 ${skin.id}`).toBeGreaterThan(0.7)
+      // 对照:同一张脸在 4 档下落到灰 / 石色或纯白,这是把档位提高到 5 档以上的原因。
+      const banded4 = dominant(styleId, { toneLevels: 4 })
+      expect(banded4.chroma, `${styleId} 4 档脸部主色 ${banded4.id}`).toBeLessThan(0.02)
+    }
+  })
+
   it('人像 21×21 的矩阵摘要稳定', () => {
     const summaries = {}
     for (const styleId of PIXEL_STYLE_IDS) {
@@ -176,7 +227,7 @@ describe('像素引擎 Golden 样例', () => {
         "chibi": {
           "blankCells": 0,
           "colors": 24,
-          "hash": "59da793bb55ffd9be2b3b9403e4cdb13c5296469c218cb8e2cc02cbae99c0f14",
+          "hash": "f3148758e843f1cc50df6b0fc9c25361115adbc347f80830512fd90ca6263d57",
         },
         "polished": {
           "blankCells": 0,
@@ -186,12 +237,12 @@ describe('像素引擎 Golden 样例', () => {
         "retro": {
           "blankCells": 0,
           "colors": 16,
-          "hash": "78bab195419143aa1f31aae815282b8a6806d781d46702bf1dd2884a95a7f1b9",
+          "hash": "b0dadd439353d2a1023b7a9211268f975d4b0cc95be0d99b2cbf0554b8518016",
         },
         "sprite": {
           "blankCells": 0,
           "colors": 18,
-          "hash": "2cb19d9283d216ac8a2b8fbd7024116b7613af1ed9a949d64b925b7ca0c3bae5",
+          "hash": "6a71910c736ae0ed461a5cfac9a90fa4403d9b97ed80a051b14862f703303aad",
         },
         "stardew": {
           "blankCells": 0,

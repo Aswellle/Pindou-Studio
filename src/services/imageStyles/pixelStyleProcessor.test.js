@@ -78,8 +78,11 @@ describe('Q 版风格化', () => {
     const result = applyPixelStyleToImageData(source, { pixelStyle: 'retro' })
     const tones = Array.from({ length: 50 }, (_, x) => pixelAt(result, x, 4)[0])
     const gaps = tones.slice(1).map((value, i) => value - tones[i])
+    const levels = getPixelStylePreset('retro').settings.toneLevels
     expect(gaps.every(gap => gap >= 0)).toBe(true)
-    expect(gaps.filter(gap => gap > 30).length).toBeLessThanOrEqual(3)
+    // 渐变被压成不超过档位数的几个离散明度,相邻档位之间是一次明显跳变。
+    expect(new Set(tones).size).toBeLessThanOrEqual(levels)
+    expect(gaps.filter(gap => gap > 30).length).toBeLessThanOrEqual(levels - 1)
     expect(gaps.some(gap => gap > 30)).toBe(true)
     const brighter = applyPixelStyleToImageData(source, { pixelStyle: 'retro', brightness: 10 })
     expect(pixelAt(brighter, 30, 4)[0]).toBeGreaterThan(tones[30])
