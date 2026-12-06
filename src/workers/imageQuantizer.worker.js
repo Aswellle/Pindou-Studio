@@ -18,15 +18,7 @@ import {
   smoothGridFeatures,
 } from '../services/imageStyles/pixelStyleProcessor.js'
 import { extractGridFeatures } from '../services/imageStyles/pixelGridFeatures.js'
-import {
-  applyStyleDithering,
-  assignLabels,
-  buildDataCosts,
-  cleanupConservative,
-  computeStatistics,
-  optimizeLabels,
-  selectBeadPaletteSubset,
-} from '../services/imageStyles/pixelGridQuantizer.js'
+import { runPixelArtEngine } from '../services/imageStyles/pixelArtPipeline.js'
 
 const paletteCache = new Map()
 const BLANK = 0xffff
@@ -1580,37 +1572,23 @@ function quantizePixelStyle(source, width, height, palette, options, qualityMode
   })
   reportProgress(48)
 
-  const subset = selectBeadPaletteSubset(styled.features, palette, effectiveMaxColors, {
-    alphaBlankThreshold: threshold,
-  })
-  const paletteCount = subset.colors.length
-  let labels = new Uint16Array(features.cellCount).fill(BLANK)
-  let costs = new Float32Array(0)
-  if (paletteCount > 0) {
-    costs = buildDataCosts(styled.features, subset.oklab, { alphaBlankThreshold: threshold })
-    labels = assignLabels(styled.features, costs, paletteCount, { alphaBlankThreshold: threshold })
-    reportProgress(62)
-    if (pipeline.has('dither')) {
-      labels = applyStyleDithering(labels, styled.features, subset.oklab, costs, settings, {
-        alphaBlankThreshold: threshold,
-      })
-    }
-    reportProgress(72)
-    if (pipeline.has('optimize')) {
-      labels = optimizeLabels(labels, costs, styled.features, subset.oklab, settings, {
-        alphaBlankThreshold: threshold,
-      }).labels
-    }
-    reportProgress(84)
-    if (pipeline.has('cleanup')) {
-      labels = cleanupConservative(labels, costs, styled.features, settings, {
-        alphaBlankThreshold: threshold,
-      }).labels
-    }
+  const progressByStage = {
+    palette: 55,
+    assign: 62,
+    dither: 72,
+    optimize: 84,
+    cleanup: 92,
+    validate: 96,
   }
-  reportProgress(92)
-
-  const statistics = computeStatistics(labels, subset.colors, styled.features, costs)
+  const engine = runPixelArtEngine({
+    features: styled.features,
+    palette,
+    settings,
+    pipeline: preset.pipeline,
+    maxColors: effectiveMaxColors,
+    onStage: stage => reportProgress(progressByStage[stage] ?? 96),
+  })
+  const { labels, statistics } = engine
   const colorStats = {}
   for (const { colorId, count } of statistics.colorUsage) colorStats[colorId] = count
   reportProgress(100)
@@ -1618,7 +1596,7 @@ function quantizePixelStyle(source, width, height, palette, options, qualityMode
     indexBuffer: labels.buffer,
     width,
     height,
-    quantizedColors: subset.colors,
+    quantizedColors: engine.colors,
     colorStats,
     BLANK_MARKER: BLANK,
     detectedType: null,
