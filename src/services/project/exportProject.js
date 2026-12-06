@@ -13,6 +13,7 @@
  */
 
 import { PROJECT_SCHEMA_VERSION } from './projectModel'
+import { normalizeGenerationRecord } from './generationRecord'
 
 /** 导出文件扩展名 */
 export const PROJECT_FILE_EXTENSION = '.pindou.json'
@@ -63,6 +64,8 @@ export function projectToFileObject(project) {
       mimeType: null,
       sourceTemplateId: project.source?.sourceTemplateId ?? null,
       attribution: project.source?.attribution ?? null,
+      // 生成记录逐字段重建(白名单),不直接序列化内部对象;没有就是 null。
+      generation: normalizeGenerationRecord(project.source?.generation),
     },
     privacy: { visibility: 'private' },
     revision: {

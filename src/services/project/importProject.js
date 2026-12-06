@@ -249,6 +249,8 @@ export function projectToImportWork(project, options = {}) {
     // 导入来源:随作品一起持久化,重新打开时仍能区分「导入 / 图库复制 / 手绘」。
     // 只接受白名单值 —— 文件内容不可信,不能让任意字符串进存储层。
     sourceKind: SOURCE_KINDS.includes(kind) ? kind : 'native-file',
+    // 生成记录已在 normalizeProject 里逐字段校验过,形状对不上时为 null、不写出。
+    ...(project.source?.generation ? { generation: project.source.generation } : {}),
   }
 }
 

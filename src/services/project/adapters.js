@@ -24,6 +24,7 @@ import {
   PROJECT_SCHEMA_VERSION,
   SOURCE_KINDS,
 } from './projectModel'
+import { normalizeGenerationRecord } from './generationRecord'
 import { createPatternDocument } from '../export/PatternDocument'
 import { getPalette } from '../../data/palettes'
 
@@ -75,6 +76,8 @@ export function legacyWorkToProject(work, options = {}) {
     // 存储层的值是外部输入,必须过白名单:非法来源按 legacy-work 处理,不让脏值进模型。
     kind: SOURCE_KINDS.includes(work.sourceKind) ? work.sourceKind : 'legacy-work',
     sourceTemplateId: work.sourceTemplateId ?? project.source.sourceTemplateId,
+    // 生成记录同样来自存储层:形状对不上就当作没有,不让脏值进模型。
+    generation: normalizeGenerationRecord(work.generation),
   }
   return project
 }
@@ -94,6 +97,7 @@ export function legacyWorkToProject(work, options = {}) {
  * @param {string} [params.paletteId]
  * @param {string|number} [params.id]
  * @param {string} [params.savedAt]
+ * @param {Object|null} [params.generation] - Q 版生成记录(可选);对不上形状时不写入
  * @returns {Object|null}
  */
 export function canvasToLegacyWork({
@@ -104,8 +108,10 @@ export function canvasToLegacyWork({
   savedAt = null,
   sourceTemplateId = null,
   sourceKind = null,
+  generation = null,
 } = {}) {
   if (!Array.isArray(canvasData) || canvasData.length === 0) return null
+  const record = normalizeGenerationRecord(generation)
 
   // 不走 createProject + projectToLegacyWork:后者会把 name 截断到 120 字、
   // 把 paletteId 归一化,保存路径应当**原样**保留用户输入(旧行为如此),
@@ -125,6 +131,8 @@ export function canvasToLegacyWork({
     // sourceKind 必须是白名单值,否则丢弃(存储层是外部输入,不能污染模型)。
     ...(sourceTemplateId !== null && sourceTemplateId !== undefined ? { sourceTemplateId } : {}),
     ...(SOURCE_KINDS.includes(sourceKind) ? { sourceKind } : {}),
+    // 生成记录(可选):随作品落盘,重新打开后仍能说明这张图纸是怎么生成的。
+    ...(record ? { generation: record } : {}),
   }
 }
 
@@ -169,7 +177,8 @@ export function normalizeLegacyWork(work) {
  * 输出与 `App.handleConfirmSave` / `useSavedWorks.workToRow` 消费的字段完全一致:
  * `{ id, name, canvasData, gridSize, gridWidth, gridHeight, paletteId, savedAt }`。
  *
- * **非无损**:丢失 `schemaVersion/createdAt/updatedAt/source/privacy/revision/settings`。
+ * **非无损**:丢失 `schemaVersion/createdAt/updatedAt/source/privacy/revision/settings`,
+ * 仅保留来源(`sourceKind`/`sourceTemplateId`)与生成记录。
  * 这是刻意的 —— 旧工作流不认识这些字段;需要完整往返请使用项目 JSON 文件。
  * `id` 若为 UUID 字符串会原样返回,旧代码只把它当作渲染 key / 删除标识。
  *
@@ -185,6 +194,7 @@ export function projectToLegacyWork(project, options = {}) {
   const height = grid.height
   const isSquare = width === height
   const kind = project.source?.kind
+  const generation = normalizeGenerationRecord(project.source?.generation)
   return {
     id: project.id,
     name: project.name || '',
@@ -201,6 +211,8 @@ export function projectToLegacyWork(project, options = {}) {
     ...(project.source?.sourceTemplateId != null
       ? { sourceTemplateId: project.source.sourceTemplateId }
       : {}),
+    // 生成记录是可选的溯源信息,经过 normalizeGenerationRecord 校验后才写出。
+    ...(generation ? { generation } : {}),
   }
 }
 
