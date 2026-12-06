@@ -4,6 +4,7 @@
  * 数据打进 Worker bundle。
  */
 import { getPalette } from '../../data/palettes/index.js'
+import { normalizeBackgroundTolerance } from './backgroundMask.js'
 import { createPixelStyleFingerprint, paletteRevisionOf } from './pixelStyleFingerprint.js'
 import { getPixelStylePreset, normalizePixelStyleSettings } from './pixelStylePresets.js'
 
@@ -16,6 +17,7 @@ export function pixelStyleFingerprintForSettings({
   brightness = 0,
   contrast = 0,
   removeBackground = true,
+  backgroundTolerance = null,
   seed = 0,
 }) {
   const preset = getPixelStylePreset(styleId)
@@ -32,6 +34,8 @@ export function pixelStyleFingerprintForSettings({
     brightness,
     contrast,
     removeBackground,
+    // 与 Worker 一致:容差先收敛到合法范围;缺省时按默认容差计入。
+    backgroundTolerance: normalizeBackgroundTolerance(backgroundTolerance),
     settings: normalizePixelStyleSettings(preset.id),
   })
 }

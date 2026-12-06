@@ -214,17 +214,119 @@ describe('Q 版 Worker 协议', () => {
     expect(new Uint16Array(result.indexBuffer).every(index => index === 0)).toBe(true)
   })
 
-  it('仅在用户开启时去除与边框相连的纯色背景，保留主体', async () => {
+  // 白底 + 居中的红色方块(9×8),网格与源图同为 21×16。
+  const stickerImage = () => {
     const data = new Uint8ClampedArray(21 * 16 * 4)
     for (let i = 0; i < data.length / 4; i += 1) {
       const inside = i % 21 >= 6 && i % 21 < 15 && Math.floor(i / 21) >= 4 && Math.floor(i / 21) < 12
       data.set(inside ? [190, 56, 70, 255] : [245, 245, 245, 255], 4 * i)
     }
-    const options = { renderMode: 'chibi', pixelStyle: 'sprite', imageData: { width: 21, height: 16, data } }
+    return { width: 21, height: 16, data }
+  }
+  const nonBlankBounds = result => {
+    const indices = new Uint16Array(result.indexBuffer)
+    let minX = result.width
+    let minY = result.height
+    let maxX = -1
+    let maxY = -1
+    for (let cell = 0; cell < indices.length; cell += 1) {
+      if (indices[cell] === result.BLANK_MARKER) continue
+      const x = cell % result.width
+      const y = Math.floor(cell / result.width)
+      minX = Math.min(minX, x)
+      minY = Math.min(minY, y)
+      maxX = Math.max(maxX, x)
+      maxY = Math.max(maxY, y)
+    }
+    return { x0: minX, y0: minY, x1: maxX + 1, y1: maxY + 1 }
+  }
+
+  it('仅在用户开启时移除可靠的纯色背景，主体一格不动', async () => {
+    const options = { renderMode: 'chibi', pixelStyle: 'chibi', imageData: stickerImage() }
     const kept = complete(await runQuantizer({ ...options, removeBackground: false }))
-    const removed = complete(await runQuantizer({ ...options, removeBackground: true }))
+    const removed = complete(await runQuantizer(options))
     expect(kept.blankCells).toBe(0)
+    expect(kept.background).toBeNull()
     expect(removed.blankCells).toBe(21 * 16 - 9 * 8)
+    expect(removed.background).toMatchObject({ accepted: true, reason: null, removedCells: 21 * 16 - 9 * 8 })
+    // chibi 不取景:主体仍留在原来的格子上。
+    expect(removed.framedByMask).toBe(false)
+    expect(nonBlankBounds(removed)).toEqual({ x0: 6, y0: 4, x1: 15, y1: 12 })
+  })
+
+  it('sprite 用可靠的背景分离结果给主体取景:留白 1 格、contain 居中', async () => {
+    const options = { renderMode: 'chibi', pixelStyle: 'sprite', imageData: stickerImage() }
+    const framed = complete(await runQuantizer(options))
+    expect(framed.framedByMask).toBe(true)
+    // 主体 9×8 放进 19×14 的可用区域:高取满 14,宽 14×9/8 ≈ 16,居中。
+    expect(nonBlankBounds(framed)).toEqual({ x0: 2, y0: 1, x1: 18, y1: 15 })
+    expect(framed.blankCells).toBe(21 * 16 - 16 * 14)
+    // 取景框里只剩主体:主体的红色占绝大多数,另一色是 sprite 对外缘一格的压暗。
+    expect(framed.statistics.colorUsage[0].count).toBeGreaterThan(16 * 14 * 0.7)
+    expect(framed.statistics.usedColorCount).toBeLessThanOrEqual(3)
+    const kept = complete(await runQuantizer({ ...options, removeBackground: false }))
+    expect(kept.framedByMask).toBe(false)
+    expect(kept.blankCells).toBe(0)
+  })
+
+  it('背景不可靠时整图保留,并说明原因', async () => {
+    const data = new Uint8ClampedArray(21 * 16 * 4)
+    for (let y = 0; y < 16; y += 1) {
+      for (let x = 0; x < 21; x += 1) data.set([30 + x * 10, 50 + y * 12, 120, 255], (y * 21 + x) * 4)
+    }
+    const result = complete(
+      await runQuantizer({
+        renderMode: 'chibi',
+        pixelStyle: 'sprite',
+        imageData: { width: 21, height: 16, data },
+      })
+    )
+    expect(result.blankCells).toBe(0)
+    expect(result.framedByMask).toBe(false)
+    expect(result.background).toMatchObject({ accepted: false, reason: 'border-mixed', removedCells: 0 })
+  })
+
+  it('背景容差参与指纹;容差放宽后带柔影的背景才能被移除', async () => {
+    // 24×22 的源图与网格:白底、红色主体、主体外一圈 3 格宽的浅灰柔影。
+    const width = 24
+    const height = 22
+    const data = new Uint8ClampedArray(width * height * 4)
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const subject = x >= 9 && x < 15 && y >= 8 && y < 14
+        const ring = Math.max(Math.abs(x - 12), Math.abs(y - 11))
+        data.set(
+          subject ? [190, 56, 70, 255] : ring <= 5 ? [225, 225, 225, 255] : [245, 245, 245, 255],
+          (y * width + x) * 4
+        )
+      }
+    }
+    const options = {
+      renderMode: 'chibi',
+      pixelStyle: 'chibi',
+      gridWidth: width,
+      gridHeight: height,
+      imageData: { width, height, data },
+    }
+    const strict = complete(await runQuantizer({ ...options, backgroundTolerance: 0.03 }))
+    const loose = complete(await runQuantizer({ ...options, backgroundTolerance: 0.12 }))
+    expect(strict.background).toMatchObject({ accepted: false, reason: 'near-background-leftovers' })
+    expect(strict.blankCells).toBe(0)
+    expect(loose.background).toMatchObject({ accepted: true, tolerance: 0.12 })
+    expect(loose.blankCells).toBe(width * height - 6 * 6)
+    const fingerprintFor = backgroundTolerance =>
+      pixelStyleFingerprintForSettings({
+        styleId: 'chibi',
+        gridWidth: width,
+        gridHeight: height,
+        paletteId: 'perler',
+        maxColors: 12,
+        seed: 20261206,
+        backgroundTolerance,
+      })
+    expect(strict.settingsFingerprint).toBe(fingerprintFor(0.03))
+    expect(loose.settingsFingerprint).toBe(fingerprintFor(0.12))
+    expect(strict.settingsFingerprint).not.toBe(loose.settingsFingerprint)
   })
 
   it('全透明图不分配颜色，非法缓冲走 ERROR', async () => {

@@ -99,6 +99,7 @@ export function useImageQuantizer() {
         highQuality = true,
         qualityMode = null,
         removeBackground = true,
+        backgroundTolerance = null,
         colorSpace = 'lab',
         imageMode = 'auto',
         randomSeed = null,
@@ -118,6 +119,7 @@ export function useImageQuantizer() {
             brightness: Number.isFinite(brightness) ? brightness : 0,
             contrast: Number.isFinite(contrast) ? contrast : 0,
             removeBackground,
+            backgroundTolerance,
           })
         : null
 
@@ -235,13 +237,14 @@ export function useImageQuantizer() {
                 randomSeed,
                 renderMode,
                 pixelStyle: preset?.id ?? null,
-                // Q 版任务的身份随请求发出,Worker 在终态消息里原样带回供核对;
-                // photo 请求的 payload 保持原样。
+                // Q 版任务的请求携带任务身份与背景容差;Worker 在终态消息里原样带回
+                // 身份供核对。photo 请求的 payload 保持原样。
                 ...(preset
                   ? {
                       requestId: job.requestId,
                       generationRevision: job.generationRevision,
                       sourceRevision: job.sourceRevision,
+                      backgroundTolerance,
                     }
                   : {}),
               },

@@ -12,6 +12,10 @@ import {
   createPixelStyleFingerprint,
   paletteRevisionOf,
 } from '../services/imageStyles/pixelStyleFingerprint.js'
+import {
+  analyzeBorderBackground,
+  normalizeBackgroundTolerance,
+} from '../services/imageStyles/backgroundMask.js'
 import { gridFeatureSteps, resolveSubjectBounds } from '../services/imageStyles/pixelGridFeatures.js'
 import { pixelArtEngineSteps } from '../services/imageStyles/pixelArtPipeline.js'
 import {
@@ -1545,6 +1549,11 @@ function* pixelStyleSteps(source, width, height, palette, options, qualityMode, 
   const budget = Number.isFinite(options.maxColors) ? Math.floor(options.maxColors) : preset.defaultMaxColors
   const effectiveMaxColors = clamp(budget, 1, Math.min(palette.length, BLANK))
   const threshold = settings.alphaBlankThreshold
+  // 背景容差只在开启背景分离时影响输出;关闭时不进指纹,避免无意义的过期提示。
+  const removeBackground = options.removeBackground !== false
+  const backgroundTolerance = removeBackground
+    ? normalizeBackgroundTolerance(options.backgroundTolerance)
+    : null
   const fingerprint = createPixelStyleFingerprint({
     styleId: preset.id,
     styleVersion: preset.version,
@@ -1556,25 +1565,33 @@ function* pixelStyleSteps(source, width, height, palette, options, qualityMode, 
     maxColors: effectiveMaxColors,
     brightness: Number.isFinite(options.brightness) ? options.brightness : 0,
     contrast: Number.isFinite(options.contrast) ? options.contrast : 0,
-    removeBackground: options.removeBackground !== false,
+    removeBackground,
+    backgroundTolerance,
     settings,
   })
   reportProgress(12)
 
-  // 背景检测沿用第一阶段已经验证过的采样网格;新特征提取随后带 mask 做一次,
-  // 避免先算完特征再回头把背景格改空白、导致边缘图与 mask 不一致。
+  // 纯色背景分离(可选):从画幅四边 flood-fill,只有结果可靠时才使用;素材自带
+  // Alpha 时不需要。新特征提取随后带 mask 做一次,避免先算完特征再回头把背景格
+  // 改空白、导致边缘图与 mask 不一致。
   const hasTransparency = hasTransparentPixel(source.data)
-  const background =
-    options.removeBackground !== false && !hasTransparency
-      ? detectBackground((yield* samplePixelGridSteps(source, width, height)).data, width, height, null, true)
-      : null
+  let background = null
+  let backgroundReport = null
+  if (removeBackground && !hasTransparency) {
+    backgroundReport = analyzeBorderBackground(yield* samplePixelGridSteps(source, width, height), {
+      tolerance: backgroundTolerance,
+    })
+    background = backgroundReport.accepted ? backgroundReport : null
+  }
 
-  const subject = resolveSubjectBounds(source, width, height, settings)
+  const subject = resolveSubjectBounds(source, width, height, settings, background?.mask ?? null)
+  // 用背景分离的主体框取景时,取景框内没有被遮蔽的格子。
+  const framedByMask = Boolean(subject && background && !hasTransparency)
   const features = yield* gridFeatureSteps(source, width, height, {
     samplingQuality: settings.samplingQuality,
     alphaPolicy: settings.alphaPolicy,
     alphaBlankThreshold: threshold,
-    backgroundMask: background?.mask ?? null,
+    backgroundMask: framedByMask ? null : (background?.mask ?? null),
     subjectBounds: subject?.subjectBounds ?? null,
     targetBounds: subject?.targetBounds ?? null,
   })
@@ -1627,6 +1644,18 @@ function* pixelStyleSteps(source, width, height, palette, options, qualityMode, 
     settingsFingerprint: fingerprint,
     blankCells: statistics.blankCellCount,
     statistics,
+    // 背景分离的结论随结果返回,供界面说明“移除了多少”或“为什么没动”。
+    // null 表示没有尝试(用户关闭,或素材自带 Alpha)。
+    background: backgroundReport
+      ? {
+          accepted: backgroundReport.accepted,
+          reason: backgroundReport.reason,
+          removedCells: backgroundReport.removed,
+          agreement: Number(backgroundReport.agreement.toFixed(3)),
+          tolerance: backgroundReport.tolerance,
+        }
+      : null,
+    framedByMask,
   }
 }
 

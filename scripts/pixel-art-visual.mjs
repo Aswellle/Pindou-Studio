@@ -7,7 +7,7 @@
 // 图片只读取、不上传;输出目录默认是 verify-output/(已被 Git 忽略),样图
 // 本身不要提交。用法:
 //   node scripts/pixel-art-visual.mjs --images <dir> [--out verify-output/pixel-engine-real]
-//     [--grid=87] [--palette=perler] [--styles=polished,stardew,retro,chibi,sprite] [--cell=4]
+//     [--grid=87] [--palette=perler] [--styles=polished,stardew,retro,chibi,sprite] [--cell=4] [--tolerance=0.06]
 import { createRequire } from 'node:module'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -36,6 +36,7 @@ const longSide = Math.max(9, Math.min(200, Number(flag('grid', 87))))
 const paletteId = flag('palette', 'perler')
 const styleIds = flag('styles', 'polished,stardew,retro,chibi,sprite').split(',')
 const cellSize = Math.max(2, Number(flag('cell', 4)))
+const backgroundTolerance = flag('tolerance', null)
 
 const ROOT = new URL('..', import.meta.url)
 const load = relative => import(new URL(relative, ROOT).href)
@@ -123,6 +124,7 @@ for (const name of files) {
         highQuality: true,
         qualityMode: null,
         removeBackground: true,
+        ...(backgroundTolerance === null ? {} : { backgroundTolerance: Number(backgroundTolerance) }),
         colorSpace: 'lab',
         imageMode: 'auto',
         randomSeed: 0,
@@ -143,6 +145,12 @@ for (const name of files) {
         singletons: statistics.singletonComponentCount,
         components: statistics.totalComponents,
         blankCells: statistics.blankCellCount,
+        background: result.background
+          ? result.background.accepted
+            ? 'accepted'
+            : result.background.reason
+          : null,
+        framedByMask: Boolean(result.framedByMask),
         elapsedMs: Math.round(elapsed),
       })
       tiles.push({ label: styleId, kind: 'pattern', result, gridWidth, gridHeight, elapsed, statistics })

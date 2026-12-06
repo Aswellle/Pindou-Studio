@@ -101,10 +101,16 @@ describe('useImageQuantizer', () => {
       pixelStyle: null,
     })
     expect(transfers[0]).toBe(photoMessage.payload.imageData.data)
+    expect(photoMessage.payload).not.toHaveProperty('backgroundTolerance')
     complete(photoWorker, { renderMode: 'photo', pixelStyle: null })
     expect(await photo).toMatchObject({ canvasData: [['P01', null]], renderMode: 'photo' })
 
-    const chibi = start(hook, { ...grid, renderMode: 'chibi', pixelStyle: 'retro' })
+    const chibi = start(hook, {
+      ...grid,
+      renderMode: 'chibi',
+      pixelStyle: 'retro',
+      backgroundTolerance: 0.08,
+    })
     const chibiWorker = await decode(1)
     expect(chibiWorker.postMessage.mock.calls[0][0].payload).toMatchObject({
       ...grid,
@@ -113,6 +119,7 @@ describe('useImageQuantizer', () => {
       pixelStyle: 'retro',
       maxColors: 16,
       paletteId: 'perler',
+      backgroundTolerance: 0.08,
     })
     expect(typeof chibiWorker.postMessage.mock.calls[0][0].payload.settingsFingerprint).toBe('string')
     const metadata = {
