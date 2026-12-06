@@ -30,16 +30,42 @@ function fixtureImage(width = 105, height = 80) {
   return { width, height, data }
 }
 
-async function runQuantizer(options = {}) {
+const TERMINAL_TYPES = new Set(['COMPLETE', 'ERROR', 'CANCELLED'])
+
+// 让事件循环转一圈:Q 版任务在时间片之间让出,CANCEL 与终态消息都靠这个推进。
+const tick = () => new Promise(resolve => setImmediate(resolve))
+
+async function loadWorker() {
   const postMessage = vi.fn()
   const worker = { postMessage }
   vi.stubGlobal('self', worker)
   vi.resetModules()
   await import('./imageQuantizer.worker.js')
-  worker.onmessage({
-    data: { type: 'QUANTIZE', payload: { imageData: fixtureImage(), ...DEFAULTS, ...options } },
-  })
-  return postMessage.mock.calls
+  return worker
+}
+
+async function settled(worker) {
+  const terminal = () => worker.postMessage.mock.calls.find(([message]) => TERMINAL_TYPES.has(message.type))
+  const deadline = Date.now() + 30_000
+  while (!terminal()) {
+    if (Date.now() > deadline) throw new Error('Worker 未在时限内给出终态消息')
+    await tick()
+  }
+  // 终态之后再转几圈:确认之后不会再冒出任何消息。
+  for (let i = 0; i < 4; i += 1) await tick()
+  return terminal()[0]
+}
+
+function quantize(worker, payload) {
+  worker.onmessage({ data: { type: 'QUANTIZE', payload } })
+}
+
+async function runQuantizer(options = {}) {
+  const worker = await loadWorker()
+  // photo 任务同步完成;Q 版任务分块执行,等到终态消息为止。
+  quantize(worker, { imageData: fixtureImage(), ...DEFAULTS, ...options })
+  await settled(worker)
+  return worker.postMessage.mock.calls
 }
 
 function complete(calls) {
@@ -210,5 +236,99 @@ describe('Q 版 Worker 协议', () => {
     expect(result).toMatchObject({ blankCells: 21 * 16, colorStats: {}, quantizedColors: [] })
     const invalid = await runQuantizer({ ...options, imageData: { ...options.imageData, width: 10 } })
     expect(invalid.at(-1)[0].type).toBe('ERROR')
+  })
+})
+
+describe('Q 版 Worker 取消协议', () => {
+  // 足够大的任务:第一个时间片结束时还没跑完,才有“进行中”可取消。
+  const identity = requestId => ({
+    requestId,
+    generationRevision: 1,
+    sourceRevision: 1,
+  })
+  const longJob = requestId => ({
+    renderMode: 'chibi',
+    pixelStyle: 'polished',
+    ...identity(requestId),
+    ...DEFAULTS,
+    gridWidth: 114,
+    gridHeight: 114,
+    maxColors: 32,
+    imageData: fixtureImage(900, 675),
+  })
+  const types = worker => worker.postMessage.mock.calls.map(([message]) => message.type)
+  const cancel = (worker, requestId) => worker.onmessage({ data: { type: 'CANCEL', payload: { requestId } } })
+
+  it('进行中的任务收到 CANCEL 后只回一条 CANCELLED，不发 COMPLETE / ERROR', async () => {
+    const worker = await loadWorker()
+    quantize(worker, longJob('job-1'))
+    cancel(worker, 'job-1')
+    const terminal = await settled(worker)
+    expect(terminal).toEqual({ type: 'CANCELLED', requestId: 'job-1' })
+    expect(types(worker)).not.toContain('COMPLETE')
+    expect(types(worker)).not.toContain('ERROR')
+    const progress = worker.postMessage.mock.calls
+      .filter(([message]) => message.type === 'PROGRESS')
+      .map(([message]) => message.progress)
+    // 取消生效前只发出了部分进度;100 只属于正常完成。
+    expect(progress.at(-1)).toBeLessThan(100)
+    expect(progress.every(value => value < 100)).toBe(true)
+    expect(types(worker).filter(type => type === 'CANCELLED')).toHaveLength(1)
+  })
+
+  it('requestId 不匹配的 CANCEL 被忽略，任务照常完成', async () => {
+    const worker = await loadWorker()
+    quantize(worker, longJob('job-2'))
+    cancel(worker, 'someone-else')
+    const terminal = await settled(worker)
+    expect(terminal.type).toBe('COMPLETE')
+    expect(terminal).toMatchObject({ requestId: 'job-2', generationRevision: 1, sourceRevision: 1 })
+    expect(types(worker)).not.toContain('CANCELLED')
+    expect(terminal.payload.settingsFingerprint).toBe(
+      pixelStyleFingerprintForSettings({
+        styleId: 'polished',
+        gridWidth: 114,
+        gridHeight: 114,
+        paletteId: 'perler',
+        maxColors: 32,
+        seed: 20261206,
+      })
+    )
+  })
+
+  it('任务结束后到达的 CANCEL 不会再产生 CANCELLED', async () => {
+    const worker = await loadWorker()
+    quantize(worker, { renderMode: 'chibi', pixelStyle: 'retro', ...DEFAULTS })
+    await settled(worker)
+    const before = worker.postMessage.mock.calls.length
+    cancel(worker, undefined)
+    cancel(worker, 'late')
+    for (let i = 0; i < 4; i += 1) await tick()
+    expect(worker.postMessage.mock.calls).toHaveLength(before)
+  })
+
+  it('新任务接管时旧任务以 CANCELLED 结束，新任务的结果仍按自己的身份返回', async () => {
+    const worker = await loadWorker()
+    quantize(worker, longJob('old'))
+    quantize(worker, { ...longJob('new'), gridWidth: 21, gridHeight: 16, imageData: fixtureImage() })
+    await settled(worker)
+    for (let i = 0; i < 8; i += 1) await tick()
+    const terminalMessages = worker.postMessage.mock.calls
+      .map(([message]) => message)
+      .filter(message => TERMINAL_TYPES.has(message.type))
+    expect(terminalMessages.map(message => [message.type, message.requestId])).toEqual([
+      ['CANCELLED', 'old'],
+      ['COMPLETE', 'new'],
+    ])
+  })
+
+  it('photo 任务保持同步处理，不受 CANCEL 协议影响', async () => {
+    const worker = await loadWorker()
+    quantize(worker, { imageData: fixtureImage(), ...DEFAULTS })
+    // 不等事件循环:返回时结果已经在消息队列里。
+    expect(types(worker).at(-1)).toBe('COMPLETE')
+    cancel(worker, undefined)
+    for (let i = 0; i < 2; i += 1) await tick()
+    expect(types(worker).filter(type => type === 'CANCELLED')).toHaveLength(0)
   })
 })

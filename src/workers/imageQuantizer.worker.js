@@ -12,13 +12,14 @@ import {
   createPixelStyleFingerprint,
   paletteRevisionOf,
 } from '../services/imageStyles/pixelStyleFingerprint.js'
+import { gridFeatureSteps, resolveSubjectBounds } from '../services/imageStyles/pixelGridFeatures.js'
+import { pixelArtEngineSteps } from '../services/imageStyles/pixelArtPipeline.js'
 import {
-  applyStyleColorTransform,
-  samplePixelGrid,
-  smoothGridFeatures,
+  samplePixelGridSteps,
+  smoothGridFeatureSteps,
+  styleColorTransformSteps,
 } from '../services/imageStyles/pixelStyleProcessor.js'
-import { extractGridFeatures, resolveSubjectBounds } from '../services/imageStyles/pixelGridFeatures.js'
-import { runPixelArtEngine } from '../services/imageStyles/pixelArtPipeline.js'
+import { COOPERATIVE_BUDGET_MS, JobCancelled, runCooperatively } from './cooperativeRunner.js'
 
 const paletteCache = new Map()
 const BLANK = 0xffff
@@ -1525,7 +1526,19 @@ function ditheringLabel(mode) {
   return mode === 'bayer-4x4' ? 'ordered' : mode
 }
 
-function quantizePixelStyle(source, width, height, palette, options, qualityMode, reportProgress) {
+function hasTransparentPixel(data) {
+  // 只看 Alpha 字节;逐字节回调版在 2000 万字节的缓冲上要慢一个数量级。
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] === 0) return true
+  }
+  return false
+}
+
+/**
+ * Q 版生成的全部阶段,写成 generator:行 / 格子块之间 yield,由 runCooperatively
+ * 按时间预算让出事件循环并响应取消。yield 位置不参与任何计算。
+ */
+function* pixelStyleSteps(source, width, height, palette, options, qualityMode, reportProgress) {
   if (!palette.length) throw new RangeError('Missing pixel style palette')
   const preset = getPixelStylePreset(options.pixelStyle)
   const settings = normalizePixelStyleSettings(preset.id)
@@ -1550,14 +1563,14 @@ function quantizePixelStyle(source, width, height, palette, options, qualityMode
 
   // 背景检测沿用第一阶段已经验证过的采样网格;新特征提取随后带 mask 做一次,
   // 避免先算完特征再回头把背景格改空白、导致边缘图与 mask 不一致。
-  const hasTransparency = source.data.some((value, i) => i % 4 === 3 && value === 0)
+  const hasTransparency = hasTransparentPixel(source.data)
   const background =
     options.removeBackground !== false && !hasTransparency
-      ? detectBackground(samplePixelGrid(source, width, height).data, width, height, null, true)
+      ? detectBackground((yield* samplePixelGridSteps(source, width, height)).data, width, height, null, true)
       : null
 
   const subject = resolveSubjectBounds(source, width, height, settings)
-  const features = extractGridFeatures(source, width, height, {
+  const features = yield* gridFeatureSteps(source, width, height, {
     samplingQuality: settings.samplingQuality,
     alphaPolicy: settings.alphaPolicy,
     alphaBlankThreshold: threshold,
@@ -1568,8 +1581,8 @@ function quantizePixelStyle(source, width, height, palette, options, qualityMode
   reportProgress(30)
 
   const pipeline = new Set(preset.pipeline)
-  const smoothed = pipeline.has('smooth') ? smoothGridFeatures(features, settings) : features
-  const styled = applyStyleColorTransform(smoothed, settings, {
+  const smoothed = pipeline.has('smooth') ? yield* smoothGridFeatureSteps(features, settings) : features
+  const styled = yield* styleColorTransformSteps(smoothed, settings, {
     brightness: options.brightness,
     contrast: options.contrast,
   })
@@ -1583,7 +1596,7 @@ function quantizePixelStyle(source, width, height, palette, options, qualityMode
     cleanup: 92,
     validate: 96,
   }
-  const engine = runPixelArtEngine({
+  const engine = yield* pixelArtEngineSteps({
     features: styled.features,
     palette,
     settings,
@@ -1617,10 +1630,74 @@ function quantizePixelStyle(source, width, height, palette, options, qualityMode
   }
 }
 
+// ==================== Q 版任务生命周期 ====================
+
+// 一个 Worker 同一时刻只有一个当前有效的 Q 版任务。主线程每个任务各起一个
+// Worker,这里的“当前任务”主要用于让迟到的 CANCEL 与被接管的旧任务各归其位。
+let currentPixelStyleJob = null
+
+function cancelPixelStyleJob(requestId) {
+  const job = currentPixelStyleJob
+  if (!job || job.requestId !== requestId) return
+  job.cancelled = true
+}
+
+async function runPixelStyleJob(request, source, outW, outH, palette, activeQualityMode) {
+  const previous = currentPixelStyleJob
+  // 新任务到来时旧任务不等待:标记后在它的下一个检查点以 CANCELLED 结束。
+  if (previous) previous.cancelled = true
+  const job = {
+    requestId: request.requestId ?? null,
+    generationRevision: request.generationRevision ?? null,
+    sourceRevision: request.sourceRevision ?? null,
+    cancelled: false,
+  }
+  currentPixelStyleJob = job
+  const envelope = { requestId: job.requestId }
+  try {
+    const result = await runCooperatively(
+      pixelStyleSteps(source, outW, outH, palette, request, activeQualityMode, progress =>
+        self.postMessage({ type: 'PROGRESS', progress, ...envelope })
+      ),
+      { isCancelled: () => job.cancelled, budgetMs: COOPERATIVE_BUDGET_MS }
+    )
+    // 处理完再核对一次任务身份:最后一个时间片里到达的取消同样不能发出结果。
+    if (job.cancelled) throw new JobCancelled()
+    self.postMessage(
+      {
+        type: 'COMPLETE',
+        ...envelope,
+        generationRevision: job.generationRevision,
+        sourceRevision: job.sourceRevision,
+        payload: result,
+      },
+      [result.indexBuffer]
+    )
+  } catch (error) {
+    if (job.cancelled || error instanceof JobCancelled) {
+      self.postMessage({ type: 'CANCELLED', ...envelope })
+    } else {
+      self.postMessage({
+        type: 'ERROR',
+        ...envelope,
+        error: `${error.message}\n${error.stack}`,
+      })
+    }
+  } finally {
+    if (currentPixelStyleJob === job) currentPixelStyleJob = null
+  }
+}
+
 // ==================== 主处理流程 ====================
 
 self.onmessage = event => {
   const { type, payload } = event.data
+
+  if (type === 'CANCEL') {
+    // Q 版任务的协作式取消:只认当前任务的 requestId,迟到或错配的取消直接忽略。
+    cancelPixelStyleJob(payload?.requestId)
+    return
+  }
 
   if (type === 'QUANTIZE') {
     try {
@@ -1677,16 +1754,16 @@ self.onmessage = event => {
       const hiResW = imageData.width
       const hiResH = imageData.height
       if (payload.renderMode === 'chibi') {
-        const result = quantizePixelStyle(
+        // Q 版任务分块执行并在块间让出事件循环;COMPLETE / ERROR / CANCELLED
+        // 都在任务内发出,photo 路径保持原先的一次性同步处理。
+        void runPixelStyleJob(
+          payload,
           { data: hiResData, width: hiResW, height: hiResH },
           outW,
           outH,
           palette,
-          payload,
-          activeQualityMode,
-          progress => self.postMessage({ type: 'PROGRESS', progress })
+          activeQualityMode
         )
-        self.postMessage({ type: 'COMPLETE', payload: result }, [result.indexBuffer])
         return
       }
       // 图片两维都不大于网格时不能直接 1:1 映射(会越界读 undefined → NaN),
