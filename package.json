@@ -23,7 +23,8 @@
     "format:check": "biome format src/",
     "indexnow": "node scripts/indexnow-submit.mjs",
     "favicon": "node scripts/generate-favicon.mjs",
-    "verify:exports": "node scripts/verify-exports.mjs"
+    "verify:exports": "node scripts/verify-exports.mjs",
+    "bench:pixel-art": "node --expose-gc scripts/pixel-art-benchmark.mjs"
   },
   "dependencies": {
     "@fontsource/noto-sans-sc": "^5.3.1",
