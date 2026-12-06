@@ -129,7 +129,7 @@ export function extractGridFeatures(image, gridWidth, gridHeight, options = {}) 
       for (let py = pyStart; py < pyEnd; py += 1) {
         const overlapY = Math.min(y1, py + 1) - Math.max(y0, py)
         if (overlapY <= 0) continue
-        const subY = Math.min(axisY - 1, Math.floor(((py + 0.5 - y0) / cellHeight) * axisY))
+        const subY = Math.max(0, Math.min(axisY - 1, Math.floor(((py + 0.5 - y0) / cellHeight) * axisY)))
         for (let px = pxStart; px < pxEnd; px += 1) {
           const overlapX = Math.min(x1, px + 1) - Math.max(x0, px)
           if (overlapX <= 0) continue
@@ -137,7 +137,7 @@ export function extractGridFeatures(image, gridWidth, gridHeight, options = {}) 
           const offset = (py * sourceWidth + px) * 4
           const alpha = data[offset + 3] / 255
           if (alpha <= 0 && !composite) continue
-          const subX = Math.min(axisX - 1, Math.floor(((px + 0.5 - x0) / cellWidth) * axisX))
+          const subX = Math.max(0, Math.min(axisX - 1, Math.floor(((px + 0.5 - x0) / cellWidth) * axisX)))
           const sub = subY * axisX + subX
           let weight = area
           let r = srgbToLinear(data[offset])

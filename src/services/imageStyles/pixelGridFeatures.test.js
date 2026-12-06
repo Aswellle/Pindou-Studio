@@ -78,6 +78,18 @@ describe('网格特征提取', () => {
     expect(Array.from(flat.edgeRight)).toEqual([0, 0])
   })
 
+  it('源图小于网格时每个格都能采到颜色，不因放大出现空格', () => {
+    const features = extractGridFeatures(
+      image(1, 1, () => [255, 0, 0, 255]),
+      3,
+      3
+    )
+    expect(Array.from(features.coverage)).toEqual(new Array(9).fill(1))
+    for (let cell = 0; cell < 9; cell += 1) {
+      expect(features.meanOklab[cell * 3 + 1]).toBeCloseTo(0.2249, 3)
+    }
+  })
+
   it('同一输入重复提取完全一致', () => {
     const source = image(12, 9, (x, y) => [x * 17, y * 23, (x + y) * 11, 255])
     const first = extractGridFeatures(source, 5, 4)

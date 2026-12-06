@@ -126,7 +126,14 @@ describe('Q 版 Worker 协议', () => {
         width: 21,
         height: 16,
         detectedType: null,
-        effectiveDithering: pixelStyle === 'retro' ? 'ordered' : 'none',
+        // 每种风格的抖动由 preset 决定:polished 选择性 FS,stardew/retro 有序 Bayer,
+        // chibi/sprite 关闭。
+        effectiveDithering:
+          pixelStyle === 'retro' || pixelStyle === 'stardew'
+            ? 'ordered'
+            : pixelStyle === 'polished'
+              ? 'floyd-steinberg'
+              : 'none',
       })
       expect(result.quantizedColors.length).toBeLessThanOrEqual(12)
       expect(result.indexBuffer.byteLength).toBe(2 * 21 * 16)
