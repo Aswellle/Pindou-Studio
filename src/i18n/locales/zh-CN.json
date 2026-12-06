@@ -923,7 +923,10 @@
       "sprite": { "title": "像素小人风格", "description": "清晰描边，适合单人角色图。" }
     },
     "styleColorHint": "按风格推荐色数。实际用色不会超过这个上限。",
-    "styleBackgroundHint": "只尝试移除连到边缘的纯色背景。背景复杂时，先裁出主体或到编辑器手动清理。",
+    "styleBackgroundHint": "只移除连到边缘、且能可靠区分的纯色背景；主体与背景颜色接近时保留整图。背景复杂时，先裁出主体或到编辑器手动清理。",
+    "backgroundTolerance": "背景容差",
+    "backgroundToleranceHint": "与边缘相连、颜色相近的格子会被当作背景。带阴影的浅色背景可以调高；主体与背景颜色接近时请调低，或关闭自动移除背景。",
+    "backgroundKeptHint": "背景与主体的颜色太接近，这次没有自动移除背景。可以调高背景容差再试，或关闭自动移除背景。",
     "styleProcessing": "正在生成{{style}}图纸",
     "cancelGeneration": "取消生成",
     "generationFailed": "没能生成图纸。请重试，或换一张较小的图片。",

@@ -11,6 +11,7 @@ import { checkImageFile, checkImagePixels, readImageHead, isHeicFile } from '../
 import { heicToPngBlob } from '../../utils/imageFormats'
 import { DEFAULT_PIXEL_STYLE, getPixelStylePreset } from '../../services/imageStyles/pixelStylePresets.js'
 import { pixelStyleFingerprintForSettings } from '../../services/imageStyles/pixelStyleFingerprintForSettings.js'
+import { BACKGROUND_TOLERANCE_RANGE } from '../../services/imageStyles/backgroundMask.js'
 import { PixelStylePicker, QuantizerModeSwitch } from './PixelStyleControls'
 import './ImageQuantizer.css'
 
@@ -126,6 +127,7 @@ function isResultCurrent(result, current, generated) {
           brightness: current.brightness,
           contrast: current.contrast,
           removeBackground: current.removeBackground,
+          backgroundTolerance: current.backgroundTolerance,
         })
       : null
   return Boolean(
@@ -200,6 +202,7 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
   const [brightness, setBrightness] = useState(0)
   const [contrast, setContrast] = useState(0)
   const [removeBackground, setRemoveBackground] = useState(true)
+  const [backgroundTolerance, setBackgroundTolerance] = useState(BACKGROUND_TOLERANCE_RANGE.default)
   const [qualityMode, setQualityMode] = useState('fine')
   const [imageMode, setImageMode] = useState('auto')
   const [autoSuggest, setAutoSuggest] = useState(null)
@@ -344,6 +347,8 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
     brightness,
     contrast,
     removeBackground,
+    // 背景容差:只在 Q 版且开启背景移除时由界面调节;photo 模式恒为默认值,不参与其结果。
+    backgroundTolerance: isChibi ? backgroundTolerance : BACKGROUND_TOLERANCE_RANGE.default,
     qualityMode,
     imageMode: isChibi ? 'auto' : imageMode,
     renderMode,
@@ -933,6 +938,25 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
               </span>
             </div>
 
+            {isChibi && removeBackground && (
+              <div className="setting-item">
+                <label htmlFor="quantizer-background-tolerance">
+                  {t('quantizer.backgroundTolerance')}: {Math.round(backgroundTolerance * 100)}
+                </label>
+                <input
+                  id="quantizer-background-tolerance"
+                  type="range"
+                  min={Math.round(BACKGROUND_TOLERANCE_RANGE.min * 100)}
+                  max={Math.round(BACKGROUND_TOLERANCE_RANGE.max * 100)}
+                  step="1"
+                  value={Math.round(backgroundTolerance * 100)}
+                  onChange={e => setBackgroundTolerance(Number(e.target.value) / 100)}
+                  disabled={isProcessing}
+                />
+                <span className="setting-hint">{t('quantizer.backgroundToleranceHint')}</span>
+              </div>
+            )}
+
             <div className="setting-item">
               <label htmlFor="quantizer-brightness">
                 {t('quantizer.brightness')}: {brightness > 0 ? `+${brightness}` : brightness}
@@ -1087,6 +1111,14 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
                   {t(emptyResult ? 'quantizer.emptyPattern' : 'quantizer.mostlyBlankPattern')}
                 </p>
               )}
+              {resultIsChibi &&
+                result.background &&
+                !result.background.accepted &&
+                result.background.reason === 'near-background-leftovers' && (
+                  <p className="quantizer-result-note" role="status">
+                    {t('quantizer.backgroundKeptHint')}
+                  </p>
+                )}
             </div>
           )}
         </div>

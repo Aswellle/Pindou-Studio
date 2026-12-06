@@ -66,6 +66,7 @@ function resultFor({ gridWidth, gridHeight, renderMode, pixelStyle, ...settings 
             brightness: settings.brightness,
             contrast: settings.contrast,
             removeBackground: settings.removeBackground,
+            backgroundTolerance: settings.backgroundTolerance,
           })
         : undefined,
     quantizedColors: [{ id: 'P01', hex: '#FFFFFF' }],
@@ -192,6 +193,40 @@ describe('ImageQuantizer · 生成和交接', () => {
         sourceKind: 'pixel-art-quantized',
       })
     )
+  })
+
+  it('Q 版的背景容差随请求发出，调整后旧结果过期；背景不可靠时给出可操作提示', async () => {
+    renderQuantizer()
+    const file = await upload()
+    // 真实图像模式没有背景分离,也不显示容差滑杆。
+    expect(screen.queryByLabelText(/背景容差/)).toBeNull()
+    fireEvent.click(radio('Q 版像素画'))
+    expect(generate).not.toHaveBeenCalled()
+    await run()
+    expect(generate).toHaveBeenLastCalledWith(
+      file,
+      expect.objectContaining({ renderMode: 'chibi', backgroundTolerance: 0.06, removeBackground: true })
+    )
+    fireEvent.change(screen.getByLabelText('背景容差: 6'), { target: { value: '12' } })
+    expect(editor().disabled).toBe(true)
+    expect(screen.getByText('参数已变化，请重新生成。')).toBeTruthy()
+    await run('按新设置重新生成')
+    expect(generate).toHaveBeenLastCalledWith(file, expect.objectContaining({ backgroundTolerance: 0.12 }))
+    expect(editor().disabled).toBe(false)
+    expect(screen.queryByText(/没有自动移除背景/)).toBeNull()
+
+    generate.mockImplementationOnce((_file, settings) => ({
+      ...resultFor(settings),
+      background: {
+        accepted: false,
+        reason: 'near-background-leftovers',
+        removedCells: 0,
+        agreement: 0.9,
+        tolerance: 0.12,
+      },
+    }))
+    await run('重新生成')
+    expect(screen.getByText(/没有自动移除背景/)).toBeTruthy()
   })
 
   it('取消时恢复原图；Worker 错误只显示可操作提示，不显示堆栈', async () => {

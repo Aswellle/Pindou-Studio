@@ -932,7 +932,10 @@
       }
     },
     "styleColorHint": "The style suggests a color limit. The pattern may use fewer colors.",
-    "styleBackgroundHint": "Only solid backgrounds connected to the edges can be removed. Crop busy backgrounds or clean them up in the editor.",
+    "styleBackgroundHint": "Only reliable solid backgrounds connected to the edges are removed; the whole image is kept when the subject is close to the background color. Crop busy backgrounds or clean them up in the editor.",
+    "backgroundTolerance": "Background tolerance",
+    "backgroundToleranceHint": "Edge-connected cells with similar colors are treated as background. Raise it for pale backgrounds with soft shadows; lower it, or turn background removal off, when the subject is close to the background color.",
+    "backgroundKeptHint": "The subject is too close to the background color, so the background was kept. Raise the background tolerance and try again, or turn off background removal.",
     "styleProcessing": "Generating a {{style}} pattern",
     "cancelGeneration": "Cancel generation",
     "generationFailed": "Couldn't generate a pattern. Try again or choose a smaller image.",
