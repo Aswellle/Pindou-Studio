@@ -909,6 +909,43 @@
   },
   "quantizer": {
     "title": "Image to Beads",
+    "renderMode": {
+      "label": "Pattern mode",
+      "photo": { "title": "True to photo", "description": "Keep the original lighting, color, and detail." },
+      "chibi": {
+        "title": "Stylized pixel art",
+        "description": "Simplify colors and emphasize outlines for a pixel art pattern."
+      }
+    },
+    "pixelStyles": {
+      "label": "Pixel style",
+      "polished": { "title": "Polished pixel art", "description": "Subtle shading with key details intact." },
+      "stardew": {
+        "title": "Stardew-inspired",
+        "description": "Warm country tones for plants and still lifes."
+      },
+      "retro": { "title": "Retro game", "description": "Few colors, bold contrast, and subtle dither." },
+      "chibi": { "title": "Chibi pixel art", "description": "Bright color blocks for portraits and pets." },
+      "sprite": {
+        "title": "Character sprite",
+        "description": "Crisp outlines for single-character references."
+      }
+    },
+    "styleColorHint": "The style suggests a color limit. The pattern may use fewer colors.",
+    "styleBackgroundHint": "Only solid backgrounds connected to the edges can be removed. Crop busy backgrounds or clean them up in the editor.",
+    "styleProcessing": "Generating a {{style}} pattern",
+    "cancelGeneration": "Cancel generation",
+    "generationFailed": "Couldn't generate a pattern. Try again or choose a smaller image.",
+    "sourcePreview": "Source image preview",
+    "patternPreview": "{{width}} × {{height}} cell pattern preview",
+    "beadTotal": "{{count}} beads",
+    "blankTotal": "{{count}} blank cells",
+    "staleResult": "Settings changed. Generate again to use this pattern.",
+    "regenerateWithSettings": "Generate with new settings",
+    "moreActions": "More actions",
+    "enterEditorHint": "Refine outlines, remove stray colors, or recolor individual cells in the editor.",
+    "emptyPattern": "No beads to place. Try another image or turn off background removal.",
+    "mostlyBlankPattern": "Most cells are blank. Crop in the editor or try again without background removal.",
     "zoomPreview": "Zoom in",
     "zoomHint": "Tap anywhere to close",
     "dragDrop": "Drop image here",

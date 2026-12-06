@@ -9,6 +9,8 @@ import { getPalette, PALETTE_LIST } from '../../data/palettes'
 import { recommendGridSize, suggestMaxColorsForGrid } from '../../utils/autoGrid'
 import { checkImageFile, checkImagePixels, readImageHead, isHeicFile } from '../../utils/imageGuard'
 import { heicToPngBlob } from '../../utils/imageFormats'
+import { DEFAULT_PIXEL_STYLE, getPixelStylePreset } from '../../services/imageStyles/pixelStylePresets.js'
+import { PixelStylePicker, QuantizerModeSwitch } from './PixelStyleControls'
 import './ImageQuantizer.css'
 
 // 拟真珠子渲染 — 径向渐变 + 高光 + 中心孔
@@ -109,9 +111,29 @@ function analyzeImageElement(img) {
   return recommendGridSize({ data, width: w, height: h, sourceWidth: img.width, sourceHeight: img.height })
 }
 
+function isResultCurrent(result, current, generated) {
+  return Boolean(
+    result &&
+      generated?.result === result &&
+      (result.renderMode ?? 'photo') === current.renderMode &&
+      (result.pixelStyle ?? null) === current.pixelStyle &&
+      result.width === current.gridWidth &&
+      result.height === current.gridHeight &&
+      Object.keys(current).every(key => current[key] === generated.settings[key])
+  )
+}
+
 export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
   const { t } = useTranslation()
-  const { isProcessing, progress, result, error, quantize, reset: resetQuantizer } = useImageQuantizer()
+  const {
+    isProcessing,
+    progress,
+    result,
+    error,
+    quantize,
+    cancel,
+    reset: resetQuantizer,
+  } = useImageQuantizer()
   const [zoomPreview, setZoomPreview] = useState(false)
 
   // iOS Safari 键盘弹起时锁定背景滚动,避免 visual viewport 偏移把浮层推走
@@ -153,6 +175,9 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
   const [longSide, setLongSide] = useState(57)
   const [maxColors, setMaxColors] = useState(12)
   const [hasUserTouchedMaxColors, setHasUserTouchedMaxColors] = useState(false)
+  const [renderMode, setRenderMode] = useState('photo')
+  const [pixelStyle, setPixelStyle] = useState(DEFAULT_PIXEL_STYLE)
+  const [chibiMaxColors, setChibiMaxColors] = useState(null)
   const [dithering, setDithering] = useState('auto')
   const [colorSpace, setColorSpace] = useState('lab')
   const [brightness, setBrightness] = useState(0)
@@ -169,13 +194,13 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
     resetQuantizer()
   }, [resetQuantizer])
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
-  const [lastGeneratedSettings, setLastGeneratedSettings] = useState(null)
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
-  const [resultGridSize, setResultGridSize] = useState(null)
+  const [generated, setGenerated] = useState(null)
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false)
   const [isDragActive, setIsDragActive] = useState(false)
 
   const fileInputRef = useRef(null)
-  const pendingCloseRef = useRef(false)
+  const uploadRef = useRef(null)
+  const uploadRequest = useRef(0)
   const resultPreviewRef = useRef(null)
   const resultCanvasRef = useRef(null)
 
@@ -185,10 +210,7 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
   // 避免用户随手点空白处就离开,误以为更改还在。
   const { ref: unsavedRef, dialogProps: unsavedDialogProps } = useDialogA11y({
     open: showUnsavedDialog,
-    onClose: () => {
-      setShowUnsavedDialog(false)
-      pendingCloseRef.current = false
-    },
+    onClose: () => setShowUnsavedDialog(false),
     label: t('quantizer.unsavedTitle'),
     role: 'alertdialog',
     dismissible: false,
@@ -208,8 +230,7 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
     if (!host || !canvas || !result?.canvasData) return
 
     const paint = () => {
-      const displayWidth = result.width || (hasUnsavedChanges ? resultGridSize : gridWidth)
-      const displayHeight = result.height || displayWidth
+      const { width: displayWidth, height: displayHeight } = result
       if (!displayWidth || !displayHeight) return
 
       // 桌面：栏位有确定高度，用实测值；窄屏：.result-preview 高度由画布撑开(循环依赖),
@@ -218,8 +239,9 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
       const heightBudget =
         host.clientHeight > 40 ? host.clientHeight : Math.min(560, Math.round(window.innerHeight * 0.5))
 
+      const pixelArt = result.renderMode === 'chibi'
       const cellSize = Math.max(
-        2,
+        pixelArt ? 1 : 2,
         Math.min(10, Math.floor(Math.min(widthBudget / displayWidth, heightBudget / displayHeight)))
       )
       const cssW = displayWidth * cellSize
@@ -232,17 +254,25 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
       canvas.style.height = `${cssH}px`
 
       const ctx = canvas.getContext('2d')
+      if (!ctx) return
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      ctx.fillStyle = '#e8e8e8'
-      ctx.fillRect(0, 0, cssW, cssH)
+      if (!pixelArt) {
+        ctx.fillStyle = '#e8e8e8'
+        ctx.fillRect(0, 0, cssW, cssH)
+      }
 
       for (let y = 0; y < displayHeight; y++) {
         for (let x = 0; x < displayWidth; x++) {
           const hex = resolveHex(result.canvasData[y]?.[x])
           if (!hex) continue
-          const cx = x * cellSize + cellSize / 2
-          const cy = y * cellSize + cellSize / 2
-          drawBeadPreview(ctx, cx, cy, Math.max(cellSize / 2 - 0.5, 1), hex)
+          if (pixelArt) {
+            ctx.fillStyle = hex
+            ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize)
+          } else {
+            const cx = x * cellSize + cellSize / 2
+            const cy = y * cellSize + cellSize / 2
+            drawBeadPreview(ctx, cx, cy, Math.max(cellSize / 2 - 0.5, 1), hex)
+          }
         }
       }
     }
@@ -252,7 +282,7 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
     const observer = new ResizeObserver(paint)
     observer.observe(host)
     return () => observer.disconnect()
-  }, [result, resolveHex, hasUnsavedChanges, resultGridSize, gridWidth])
+  }, [result, resolveHex])
 
   // 尺寸变化时自动同步推荐值（仅在用户未手动调整时）— 按网格长边分档（文档 §二十七）
   useEffect(() => {
@@ -280,94 +310,89 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
     }
   }, [gridPreset, longSide, imageAspectRatio])
 
-  // 跟踪设置是否变化
-  const settingsChanged = useCallback(() => {
-    if (!lastGeneratedSettings) return false
-    return (
-      lastGeneratedSettings.selectedPalette !== selectedPalette ||
-      lastGeneratedSettings.gridWidth !== gridWidth ||
-      lastGeneratedSettings.gridHeight !== gridHeight ||
-      lastGeneratedSettings.maxColors !== maxColors ||
-      lastGeneratedSettings.dithering !== dithering ||
-      lastGeneratedSettings.colorSpace !== colorSpace ||
-      lastGeneratedSettings.brightness !== brightness ||
-      lastGeneratedSettings.contrast !== contrast ||
-      lastGeneratedSettings.removeBackground !== removeBackground ||
-      lastGeneratedSettings.qualityMode !== qualityMode ||
-      lastGeneratedSettings.imageMode !== imageMode
-    )
-  }, [
-    lastGeneratedSettings,
-    selectedPalette,
+  const isChibi = renderMode === 'chibi'
+  const palette = getPalette(selectedPalette)
+  const maxStyleColors = Math.min(96, palette.colors.length)
+  const activeMaxColors = isChibi
+    ? Math.min(maxStyleColors, chibiMaxColors ?? getPixelStylePreset(pixelStyle).defaultMaxColors)
+    : maxColors
+  const currentSettings = {
+    previewUrl,
+    paletteId: selectedPalette,
     gridWidth,
     gridHeight,
-    maxColors,
-    dithering,
+    maxColors: activeMaxColors,
+    dithering: isChibi ? 'none' : dithering,
     colorSpace,
     brightness,
     contrast,
     removeBackground,
     qualityMode,
-    imageMode,
-  ])
+    imageMode: isChibi ? 'auto' : imageMode,
+    renderMode,
+    pixelStyle: isChibi ? pixelStyle : null,
+  }
+  const stale = Boolean(result && !isResultCurrent(result, currentSettings, generated))
+  const resultIsChibi = result?.renderMode === 'chibi'
+  const resultColors = Object.values(result?.colorStats ?? {})
+  const totalBeads = resultColors.reduce((total, count) => total + count, 0)
+  const blankCells = result?.blankCells ?? (result ? result.width * result.height - totalBeads : 0)
+  const emptyResult = Boolean(result && totalBeads === 0)
 
-  // 处理关闭尝试
-  const handleCloseAttempt = useCallback(() => {
-    if (hasUnsavedChanges && result) {
-      setShowUnsavedDialog(true)
-      pendingCloseRef.current = true
-    } else {
-      onClose()
-    }
-  }, [hasUnsavedChanges, result, onClose])
+  const releaseUpload = useCallback(() => {
+    const upload = uploadRef.current
+    uploadRef.current = null
+    if (upload) URL.revokeObjectURL(upload.url)
+  }, [])
 
-  // 确认放弃更改
-  const handleDiscardChanges = useCallback(() => {
-    setShowUnsavedDialog(false)
-    setHasUnsavedChanges(false)
-    setLastGeneratedSettings(null)
-    setHasUserTouchedMaxColors(false)
-    if (pendingCloseRef.current) {
-      onClose()
-      pendingCloseRef.current = false
-    }
-  }, [onClose])
+  useEffect(
+    () => () => {
+      uploadRequest.current += 1
+      releaseUpload()
+    },
+    [releaseUpload]
+  )
 
-  // 完全重置：清除图片、结果和所有状态，回到上传界面
-  const handleFullReset = useCallback(() => {
+  const handleClose = () => {
+    if (result) setShowUnsavedDialog(true)
+    else onClose()
+  }
+
+  const handleFullReset = () => {
+    uploadRequest.current += 1
+    releaseUpload()
     reset()
     setPreviewUrl(null)
-    setHasUnsavedChanges(false)
-    setLastGeneratedSettings(null)
-    setResultGridSize(null)
+    setGenerated(null)
+    setZoomPreview(false)
+    setMoreActionsOpen(false)
     setAutoSuggest(null)
     setImageMode('auto')
     setGridPreset('auto')
     setGridWidth(29)
     setGridHeight(29)
     setHasUserTouchedMaxColors(false)
-  }, [reset])
+    setChibiMaxColors(null)
+  }
 
-  // 监听设置变化
+  // 旧图片的 onload 不能用来更新新图片的宽高比或推荐尺寸。
   useEffect(() => {
-    if (result && settingsChanged()) {
-      setHasUnsavedChanges(true)
-    }
-  }, [result, settingsChanged])
-
-  // 解码图片：取宽高比（按比例模式用）+ 内容分析（自动尺寸模式用）
-  const loadImageMeta = useCallback(url => {
+    if (!previewUrl) return
     const img = new Image()
     img.onload = () => {
+      if (uploadRef.current?.url !== previewUrl) return
       setImageAspectRatio(img.width / img.height)
       try {
         setAutoSuggest(analyzeImageElement(img))
       } catch {
-        // 分析失败不影响主流程：保持当前网格设置
+        // 分析失败不影响主流程：保持当前网格设置。
       }
     }
-    img.src = url
-  }, [])
+    img.src = previewUrl
+    return () => {
+      img.onload = null
+    }
+  }, [previewUrl])
 
   // 文件门控:选图(输入/拖放/粘贴)统一走这里 —— 类型 + 字节数 + 像素数三重校验,
   // 像素数在**解码前**用文件头判定(纯色像素画常"文件很小但像素极多",按字节数拦不住)。
@@ -378,6 +403,8 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
   // PDF 不在这里支持 —— 它是图纸格式,走「导入图纸」路径更合适。
   const acceptFile = useCallback(
     async file => {
+      if (isProcessing) return
+      const request = ++uploadRequest.current
       const fileCode = checkImageFile(file)
       if (fileCode) {
         setFileError(t(`quantizer.errors.${fileCode}`, fileCode))
@@ -388,6 +415,7 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
       // SVG 读成全文文本才能拿到根元素尺寸(几 KB 的 SVG 可以声明上万像素,
       // 且根标签前可以塞超长注释把标签推到头部之外)
       const head = await readImageHead(file)
+      if (request !== uploadRequest.current) return
       if (head) pixelCode = checkImagePixels(head)
       if (pixelCode) {
         setFileError(t(`quantizer.errors.${pixelCode}`, pixelCode))
@@ -401,6 +429,7 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
         try {
           source = await heicToPngBlob(file)
         } catch (e) {
+          if (request !== uploadRequest.current) return
           const code = ['heicUnsupported', 'tooManyPixels'].includes(e?.message)
             ? e.message
             : 'heicDecodeFailed'
@@ -409,17 +438,17 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
         }
       }
 
-      setFileError('')
-      // 预览与量化都走这个 URL:量化时 `fetch(previewUrl).then(r => r.blob())`
-      // 取到的自然是转换后的 PNG,不需要额外的「源文件」状态。
+      if (request !== uploadRequest.current) return
       const url = URL.createObjectURL(source)
+      releaseUpload()
+      uploadRef.current = { source, url }
       setPreviewUrl(url)
-      loadImageMeta(url)
+      setAutoSuggest(null)
       reset()
-      setHasUnsavedChanges(false)
-      setLastGeneratedSettings(null)
+      setGenerated(null)
+      setMoreActionsOpen(false)
     },
-    [t, loadImageMeta, reset]
+    [isProcessing, releaseUpload, reset, t]
   )
 
   const handleFileSelect = useCallback(
@@ -451,106 +480,84 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
     setIsDragActive(false)
   }, [])
 
-  const handleGenerate = useCallback(async () => {
-    if (!previewUrl) return
+  useEffect(() => {
+    const handlePaste = event => {
+      const target = event.target
+      if (target instanceof Element && target.closest('input, textarea, [contenteditable="true"]')) return
+      const file = Array.from(event.clipboardData?.files ?? []).find(file => file.type.startsWith('image/'))
+      if (!file || isProcessing || showUnsavedDialog || zoomPreview) return
+      event.preventDefault()
+      acceptFile(file)
+    }
+    document.addEventListener('paste', handlePaste)
+    return () => document.removeEventListener('paste', handlePaste)
+  }, [acceptFile, isProcessing, showUnsavedDialog, zoomPreview])
 
+  const handleGenerate = async () => {
+    const upload = uploadRef.current
+    if (!upload || isProcessing) return
+    // 若用户在旧图仍显示时点生成，未完成的替换不应静默替换此次输入。
+    uploadRequest.current += 1
+    setGenerated(null)
+    setFileError('')
+    setMoreActionsOpen(false)
     try {
-      // 保存当前设置用于比较
-      const currentSettings = {
-        selectedPalette,
-        gridWidth,
-        gridHeight,
-        maxColors,
-        dithering,
-        colorSpace,
-        brightness,
-        contrast,
-        removeBackground,
-        qualityMode,
-        imageMode,
-      }
-
-      await quantize(await fetch(previewUrl).then(r => r.blob()), {
-        gridWidth,
-        gridHeight,
+      const { previewUrl: url, ...options } = currentSettings
+      const nextResult = await quantize(upload.source, {
+        ...options,
         gridSize: Math.max(gridWidth, gridHeight),
-        maxColors,
-        paletteId: selectedPalette,
-        dithering,
-        brightness,
-        contrast,
-        qualityMode,
         highQuality: qualityMode !== 'standard',
-        removeBackground,
-        colorSpace,
-        imageMode,
       })
-
-      // 保存生成结果
-      setLastGeneratedSettings(currentSettings)
-      setResultGridSize(Math.max(gridWidth, gridHeight))
-      setHasUnsavedChanges(false)
-    } catch (err) {
-      if (err?.message === 'CANCELLED') return // 用户主动取消,非错误
-      console.error('Quantization failed:', err)
+      if (uploadRef.current?.url === url) setGenerated({ settings: currentSettings, result: nextResult })
+    } catch {
+      // Hook 持有错误状态；主动取消不显示错误。
     }
-  }, [
-    previewUrl,
-    gridWidth,
-    gridHeight,
-    maxColors,
-    selectedPalette,
-    dithering,
-    colorSpace,
-    brightness,
-    contrast,
-    removeBackground,
-    qualityMode,
-    imageMode,
-    quantize,
-  ])
+  }
 
-  const handleApply = useCallback(() => {
-    if (result) {
-      const w = result.width || gridWidth
-      const h = result.height || gridHeight
-      onApply(result.canvasData, {
-        palette: selectedPalette,
-        gridSize: Math.max(w, h),
-        gridWidth: w,
-        gridHeight: h,
-        colorStats: result.colorStats,
-      })
-      // 清除未保存状态
-      setHasUnsavedChanges(false)
-      setLastGeneratedSettings(null)
-      onClose()
-    }
-  }, [result, selectedPalette, gridWidth, gridHeight, onApply, onClose])
-
-  // 进入专用编辑器(/editor):载荷与 handleApply 一致,但不触发 onClose ——
-  // 跳转由 App 的 handleQuantizerToEditor 负责。注意本组件随之被卸载,
-  // result/原图/参数不会留存:编辑器里点返回回到的是**重新上传页**,
-  // 不是「结果还在」;图案本身已应用进共享画布。
-  const handleEnterEditor = useCallback(() => {
-    if (!result || !onEnterEditor) return
-    const w = result.width || gridWidth
-    const h = result.height || gridHeight
-    onEnterEditor(result.canvasData, {
-      palette: selectedPalette,
-      gridSize: Math.max(w, h),
-      gridWidth: w,
-      gridHeight: h,
+  const handoff = callback => {
+    if (!callback || isProcessing || emptyResult || !isResultCurrent(result, currentSettings, generated))
+      return false
+    callback(result.canvasData, {
+      palette: generated.settings.paletteId,
+      gridSize: Math.max(result.width, result.height),
+      gridWidth: result.width,
+      gridHeight: result.height,
       colorStats: result.colorStats,
+      renderMode: result.renderMode ?? 'photo',
+      pixelStyle: result.pixelStyle ?? null,
+      sourceKind: resultIsChibi ? 'pixel-art-quantized' : 'photo-quantized',
     })
-    setHasUnsavedChanges(false)
-  }, [result, selectedPalette, gridWidth, gridHeight, onEnterEditor])
+    return true
+  }
 
-  const handleClose = useCallback(() => {
-    handleCloseAttempt()
-  }, [handleCloseAttempt])
-
-  const palette = getPalette(selectedPalette)
+  const handleApply = () => {
+    if (handoff(onApply)) onClose()
+  }
+  // App 负责跳转到编辑器；不能同时调用 onClose 触发回退。
+  const handleEnterEditor = () => handoff(onEnterEditor)
+  const handoffDisabled = isProcessing || stale || emptyResult
+  const prioritizeRegenerate = stale || emptyResult || !onEnterEditor
+  const regenerateAction = (
+    <button
+      type="button"
+      className={`btn ${prioritizeRegenerate ? 'btn-primary' : 'btn-secondary'}`}
+      onClick={handleGenerate}
+      disabled={isProcessing || !previewUrl}
+    >
+      {t(stale ? 'quantizer.regenerateWithSettings' : 'quantizer.regenerate')}
+    </button>
+  )
+  const editorAction = onEnterEditor && (
+    <button
+      type="button"
+      className={`btn ${prioritizeRegenerate ? 'btn-secondary' : 'btn-primary'}`}
+      onClick={handleEnterEditor}
+      disabled={handoffDisabled}
+      title={t('quantizer.enterEditorHint')}
+    >
+      {t('quantizer.enterEditor', '进入编辑器')}
+    </button>
+  )
 
   // 独立功能页：不继承站点导航，页面内部提供自己的返回与状态层。
   return (
@@ -578,6 +585,7 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
             </span>
           </div>
         </header>
+        <QuantizerModeSwitch value={renderMode} onChange={setRenderMode} disabled={isProcessing} />
 
         {/* 步骤指示条 — 上传 → 设置 → 预览，让流程一目了然 */}
         <div className="quantizer-steps">
@@ -605,13 +613,14 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
                 onDrop={handleDrop}
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
-                onClick={() => fileInputRef.current?.click()}
               >
                 <input
                   ref={fileInputRef}
                   type="file"
+                  aria-label={t('quantizer.browse')}
                   accept="image/*,.heic,.heif"
                   onChange={handleFileSelect}
+                  disabled={isProcessing}
                   hidden
                 />
                 <div className="upload-icon-badge">
@@ -624,22 +633,34 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
                     : t('quantizer.dragDrop', '拖拽图片到这里')}
                 </p>
                 <p className="upload-or">{t('quantizer.or', '或')}</p>
-                <button className="btn btn-secondary">{t('quantizer.browse', '浏览文件')}</button>
+                <button
+                  type="button"
+                  className="btn btn-secondary upload-browse-btn"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {t('quantizer.browse', '浏览文件')}
+                </button>
                 <p className="upload-paste">{t('quantizer.paste', '粘贴图片 (Ctrl+V)')}</p>
               </div>
             ) : (
               <div className="preview-section">
                 <div className="preview-image-frame">
-                  <img src={previewUrl} alt="Preview" className="preview-image" />
+                  <img src={previewUrl} alt={t('quantizer.sourcePreview')} className="preview-image" />
                 </div>
-                <button className="btn btn-ghost change-btn" onClick={() => fileInputRef.current?.click()}>
+                <button
+                  className="btn btn-ghost change-btn"
+                  disabled={isProcessing}
+                  onClick={() => fileInputRef.current?.click()}
+                >
                   {t('quantizer.changeImage', '更换图片')}
                 </button>
                 <input
                   ref={fileInputRef}
                   type="file"
+                  aria-label={t('quantizer.browse')}
                   accept="image/*,.heic,.heif"
                   onChange={handleFileSelect}
+                  disabled={isProcessing}
                   hidden
                 />
               </div>
@@ -651,10 +672,14 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
               <span className="settings-icon">⚙</span>
               {t('quantizer.settings', '量化设置')}
             </h3>
+            {isChibi && (
+              <PixelStylePicker value={pixelStyle} onChange={setPixelStyle} disabled={isProcessing} />
+            )}
 
             <div className="setting-item">
-              <label>{t('quantizer.palette', '目标色卡')}</label>
+              <label htmlFor="quantizer-palette">{t('quantizer.palette', '目标色卡')}</label>
               <select
+                id="quantizer-palette"
                 value={selectedPalette}
                 onChange={e => setSelectedPalette(e.target.value)}
                 disabled={isProcessing}
@@ -672,8 +697,9 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
             </div>
 
             <div className="setting-item">
-              <label>{t('quantizer.gridSize', '画布尺寸')}</label>
+              <label htmlFor="quantizer-grid">{t('quantizer.gridSize', '画布尺寸')}</label>
               <select
+                id="quantizer-grid"
                 value={gridPreset}
                 onChange={e => {
                   const val = e.target.value
@@ -706,10 +732,14 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
               )}
               {gridPreset === 'aspect' && (
                 <div className="aspect-mode-inputs">
-                  <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  <label
+                    htmlFor="quantizer-long-side"
+                    style={{ fontSize: 12, color: 'var(--text-secondary)' }}
+                  >
                     {t('quantizer.longSide')}: {longSide}
                   </label>
                   <input
+                    id="quantizer-long-side"
                     type="range"
                     min="29"
                     max="200"
@@ -739,8 +769,11 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
                     min="9"
                     max="200"
                     value={gridWidth}
-                    onChange={e => setGridWidth(Math.max(9, Math.min(200, Number(e.target.value))))}
+                    onChange={e =>
+                      setGridWidth(Math.max(9, Math.min(200, Math.round(Number(e.target.value)))))
+                    }
                     disabled={isProcessing}
+                    aria-label={t('quantizer.widthPlaceholder')}
                     placeholder={t('quantizer.widthPlaceholder')}
                   />
                   <span>×</span>
@@ -749,8 +782,11 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
                     min="9"
                     max="200"
                     value={gridHeight}
-                    onChange={e => setGridHeight(Math.max(9, Math.min(200, Number(e.target.value))))}
+                    onChange={e =>
+                      setGridHeight(Math.max(9, Math.min(200, Math.round(Number(e.target.value)))))
+                    }
                     disabled={isProcessing}
+                    aria-label={t('quantizer.heightPlaceholder')}
                     placeholder={t('quantizer.heightPlaceholder')}
                   />
                 </div>
@@ -758,58 +794,80 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
             </div>
 
             <div className="setting-item">
-              <label>
-                {t('quantizer.maxColors', '目标颜色数')}: {maxColors}
-                {!hasUserTouchedMaxColors && (
+              <label htmlFor="quantizer-max-colors">
+                {t('quantizer.maxColors', '目标颜色数')}: {activeMaxColors}
+                {!isChibi && !hasUserTouchedMaxColors && (
                   <span style={{ marginLeft: 8, fontSize: 11, color: 'var(--text-muted)' }}>
                     （{t('quantizer.autoRecommended')}）
                   </span>
                 )}
               </label>
               <input
+                id="quantizer-max-colors"
                 type="range"
                 min="4"
-                max="96"
-                value={maxColors}
+                max={isChibi ? maxStyleColors : 96}
+                value={activeMaxColors}
                 onChange={e => {
-                  setMaxColors(Number(e.target.value))
-                  setHasUserTouchedMaxColors(true)
+                  const value = Number(e.target.value)
+                  if (isChibi) setChibiMaxColors(value)
+                  else {
+                    setMaxColors(value)
+                    setHasUserTouchedMaxColors(true)
+                  }
                 }}
                 disabled={isProcessing}
               />
               <div className="range-labels">
                 <span>4</span>
-                <span>96</span>
+                <span>{isChibi ? maxStyleColors : 96}</span>
               </div>
-              <span className="setting-hint">{t('quantizer.colorHint')}</span>
+              <span className="setting-hint">
+                {t(isChibi ? 'quantizer.styleColorHint' : 'quantizer.colorHint')}
+              </span>
             </div>
 
-            <div className="setting-item">
-              <label>{t('quantizer.imageMode')}</label>
-              <select value={imageMode} onChange={e => setImageMode(e.target.value)} disabled={isProcessing}>
-                <option value="auto">{t('quantizer.imageModes.auto')}</option>
-                <option value="portrait">{t('quantizer.imageModes.portrait')}</option>
-                <option value="illustration">{t('quantizer.imageModes.illustration')}</option>
-                <option value="logo">{t('quantizer.imageModes.logo')}</option>
-                <option value="landscape">{t('quantizer.imageModes.landscape')}</option>
-              </select>
-              <span className="setting-hint">{t('quantizer.imageModeHint')}</span>
-            </div>
+            {!isChibi && (
+              <>
+                <div className="setting-item">
+                  <label htmlFor="quantizer-image-mode">{t('quantizer.imageMode')}</label>
+                  <select
+                    id="quantizer-image-mode"
+                    value={imageMode}
+                    onChange={e => setImageMode(e.target.value)}
+                    disabled={isProcessing}
+                  >
+                    <option value="auto">{t('quantizer.imageModes.auto')}</option>
+                    <option value="portrait">{t('quantizer.imageModes.portrait')}</option>
+                    <option value="illustration">{t('quantizer.imageModes.illustration')}</option>
+                    <option value="logo">{t('quantizer.imageModes.logo')}</option>
+                    <option value="landscape">{t('quantizer.imageModes.landscape')}</option>
+                  </select>
+                  <span className="setting-hint">{t('quantizer.imageModeHint')}</span>
+                </div>
+
+                <div className="setting-item">
+                  <label htmlFor="quantizer-dithering">{t('quantizer.algorithm')}</label>
+                  <select
+                    id="quantizer-dithering"
+                    value={dithering}
+                    onChange={e => setDithering(e.target.value)}
+                    disabled={isProcessing}
+                  >
+                    <option value="auto">{t('quantizer.dithering.auto')}</option>
+                    <option value="none">{t('quantizer.dithering.none')}</option>
+                    <option value="floyd-steinberg">{t('quantizer.dithering.floydSteinberg')}</option>
+                    <option value="ordered">{t('quantizer.dithering.ordered')}</option>
+                  </select>
+                  <span className="setting-hint">{t('quantizer.algorithmHint')}</span>
+                </div>
+              </>
+            )}
 
             <div className="setting-item">
-              <label>{t('quantizer.algorithm')}</label>
-              <select value={dithering} onChange={e => setDithering(e.target.value)} disabled={isProcessing}>
-                <option value="auto">{t('quantizer.dithering.auto')}</option>
-                <option value="none">{t('quantizer.dithering.none')}</option>
-                <option value="floyd-steinberg">{t('quantizer.dithering.floydSteinberg')}</option>
-                <option value="ordered">{t('quantizer.dithering.ordered')}</option>
-              </select>
-              <span className="setting-hint">{t('quantizer.algorithmHint')}</span>
-            </div>
-
-            <div className="setting-item">
-              <label>{t('quantizer.colorMatching')}</label>
+              <label htmlFor="quantizer-color-space">{t('quantizer.colorMatching')}</label>
               <select
+                id="quantizer-color-space"
                 value={colorSpace}
                 onChange={e => setColorSpace(e.target.value)}
                 disabled={isProcessing}
@@ -821,8 +879,9 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
             </div>
 
             <div className="setting-item">
-              <label>{t('quantizer.quality')}</label>
+              <label htmlFor="quantizer-quality">{t('quantizer.quality')}</label>
               <select
+                id="quantizer-quality"
                 value={qualityMode}
                 onChange={e => setQualityMode(e.target.value)}
                 disabled={isProcessing}
@@ -844,14 +903,17 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
                 />
                 <span>{t('quantizer.removeBackground')}</span>
               </label>
-              <span className="setting-hint">{t('quantizer.removeBackgroundHint')}</span>
+              <span className="setting-hint">
+                {t(isChibi ? 'quantizer.styleBackgroundHint' : 'quantizer.removeBackgroundHint')}
+              </span>
             </div>
 
             <div className="setting-item">
-              <label>
+              <label htmlFor="quantizer-brightness">
                 {t('quantizer.brightness')}: {brightness > 0 ? `+${brightness}` : brightness}
               </label>
               <input
+                id="quantizer-brightness"
                 type="range"
                 min="-50"
                 max="50"
@@ -866,10 +928,11 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
             </div>
 
             <div className="setting-item">
-              <label>
+              <label htmlFor="quantizer-contrast">
                 {t('quantizer.contrast')}: {contrast > 0 ? `+${contrast}` : contrast}
               </label>
               <input
+                id="quantizer-contrast"
                 type="range"
                 min="-50"
                 max="50"
@@ -886,34 +949,58 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
 
           {isProcessing && (
             <div className="progress-section">
-              <div className="progress-bar">
+              <div
+                className="progress-bar"
+                role="progressbar"
+                aria-label={t('quantizer.processing')}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress}
+              >
                 <div className="progress-fill" style={{ width: `${progress}%` }} />
               </div>
               <span className="progress-text">
-                {t('quantizer.processing', '处理中')}... {progress}%
+                {t('quantizer.processing', '处理中')}… {progress}%
                 <br />
-                <small>{t('quantizer.processingAlgo')}</small>
+                <small>
+                  {isChibi
+                    ? t('quantizer.styleProcessing', {
+                        style: t(`quantizer.pixelStyles.${pixelStyle}.title`),
+                      })
+                    : t('quantizer.processingAlgo')}
+                </small>
               </span>
             </div>
           )}
 
           {(fileError || error) && (
-            <div className="error-section">
-              <span className="error-text">{fileError || error}</span>
+            <div className="error-section" role="alert">
+              <span className="error-text">{fileError || t('quantizer.generationFailed')}</span>
             </div>
           )}
 
           {result && (
             <div className="result-section reveal-in">
               <h3>
-                <span className="result-sparkle">✨</span>
+                <span className="result-sparkle" aria-hidden="true">
+                  ✨
+                </span>
                 {t('quantizer.preview', '预览')}
-                {hasUnsavedChanges && (
-                  <span className="settings-changed-warning">（{t('quantizer.settingsChanged')}）</span>
+                {stale && (
+                  <span className="settings-changed-warning" role="status">
+                    {t('quantizer.staleResult')}
+                  </span>
                 )}
               </h3>
-              <div className="result-preview" ref={resultPreviewRef}>
-                <canvas ref={resultCanvasRef} />
+              <div
+                className={`result-preview${resultIsChibi ? ' result-preview-pixels' : ''}`}
+                ref={resultPreviewRef}
+              >
+                <canvas
+                  ref={resultCanvasRef}
+                  role="img"
+                  aria-label={t('quantizer.patternPreview', { width: result.width, height: result.height })}
+                />
                 {/* 放大查看:大尺寸纯色方块 + pixelated,放大后每颗珠子清晰锐利 */}
                 <button
                   className="result-preview-zoom-btn"
@@ -937,29 +1024,44 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
                 </button>
               </div>
               <div className="color-summary">
+                <span className="quantizer-style-badge">
+                  {resultIsChibi
+                    ? t(`quantizer.pixelStyles.${result.pixelStyle}.title`)
+                    : t('quantizer.renderMode.photo.title')}
+                </span>
                 {result.detectedType && (
                   <span className="mode-badge">
-                    {imageMode === 'auto'
-                      ? t('quantizer.detectedPrefix', {
-                          type: t(`quantizer.imageModes.${result.detectedType}`),
-                        })
-                      : t('quantizer.modeAppliedPrefix', {
-                          type: t(`quantizer.imageModes.${result.detectedType}`),
-                        })}
+                    {t(
+                      result.requestedMode === 'auto'
+                        ? 'quantizer.detectedPrefix'
+                        : 'quantizer.modeAppliedPrefix',
+                      {
+                        type: t(`quantizer.imageModes.${result.detectedType}`),
+                      }
+                    )}
                   </span>
                 )}
                 <span>
-                  {t('quantizer.colorsUsed', '使用颜色')}: {Object.keys(result.colorStats).length}
+                  {result.width} × {result.height}
                 </span>
-                {dithering === 'floyd-steinberg' ||
-                dithering === 'ordered' ||
-                result.effectiveDithering === 'floyd-steinberg' ? (
+                <span>
+                  {t('quantizer.colorsUsed')}: {resultColors.length}
+                </span>
+                {resultIsChibi && (
+                  <>
+                    <span>{t('quantizer.beadTotal', { count: totalBeads })}</span>
+                    <span>{t('quantizer.blankTotal', { count: blankCells })}</span>
+                  </>
+                )}
+                {!resultIsChibi && ['ordered', 'floyd-steinberg'].includes(result.effectiveDithering) && (
                   <span className="dithering-badge">{t('quantizer.ditheringApplied')}</span>
-                ) : null}
-                {hasUnsavedChanges && (
-                  <span className="regenerate-hint">{t('quantizer.regenerateHint')}</span>
                 )}
               </div>
+              {(emptyResult || (resultIsChibi && blankCells / (result.width * result.height) > 0.85)) && (
+                <p className="quantizer-result-note" role="status">
+                  {t(emptyResult ? 'quantizer.emptyPattern' : 'quantizer.mostlyBlankPattern')}
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -967,8 +1069,8 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
         <div className="quantizer-footer">
           {!result ? (
             <>
-              <button className="btn btn-secondary" onClick={onClose} disabled={isProcessing}>
-                {t('common.cancel', '取消')}
+              <button className="btn btn-secondary" onClick={isProcessing ? cancel : onClose}>
+                {isProcessing ? t('quantizer.cancelGeneration') : t('common.cancel', '取消')}
               </button>
               <button
                 className={`btn btn-primary btn-generate ${previewUrl && !isProcessing ? 'btn-generate-glow' : ''}`}
@@ -993,40 +1095,41 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
               </button>
             </>
           ) : (
-            <>
+            <div className="quantizer-result-actions">
+              {prioritizeRegenerate ? regenerateAction : editorAction}
               <button
-                className="btn btn-ghost"
-                onClick={handleFullReset}
-                disabled={isProcessing}
-                style={{ marginRight: 'auto' }}
+                type="button"
+                className="btn btn-secondary quantizer-more-actions"
+                aria-expanded={moreActionsOpen}
+                aria-controls="quantizer-secondary-actions"
+                onClick={() => setMoreActionsOpen(open => !open)}
               >
-                {t('quantizer.reset', '重新上传')}
+                {t('quantizer.moreActions')}
               </button>
-              <button
-                className={`btn ${hasUnsavedChanges ? 'btn-primary' : 'btn-secondary'}`}
-                onClick={handleGenerate}
-                disabled={isProcessing}
-                title={
-                  hasUnsavedChanges
-                    ? t('quantizer.paramsChangedHint', '参数已变更，点击按新参数重新生成')
-                    : ''
-                }
+              <div
+                id="quantizer-secondary-actions"
+                className="quantizer-secondary-actions"
+                data-expanded={moreActionsOpen}
               >
-                {isProcessing
-                  ? `${t('quantizer.processing', '处理中')}…`
-                  : `${t('quantizer.regenerate', '重新生成')}${hasUnsavedChanges ? ' ●' : ''}`}
-              </button>
-              <button className="btn btn-primary" onClick={handleEnterEditor} disabled={isProcessing}>
-                {t('quantizer.enterEditor', '进入编辑器')}
-              </button>
-              <button
-                className={`btn ${hasUnsavedChanges ? 'btn-secondary' : 'btn-primary'}`}
-                onClick={handleApply}
-                disabled={isProcessing}
-              >
-                {t('quantizer.applyToCanvas', '应用到画布')}
-              </button>
-            </>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={handleApply}
+                  disabled={handoffDisabled}
+                >
+                  {t('quantizer.applyToCanvas', '应用到画布')}
+                </button>
+                {prioritizeRegenerate ? editorAction : regenerateAction}
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={handleFullReset}
+                  disabled={isProcessing}
+                >
+                  {t('quantizer.reset', '重新上传')}
+                </button>
+              </div>
+            </div>
           )}
         </div>
 
@@ -1043,17 +1146,10 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
                 <h3>{t('quantizer.unsavedTitle')}</h3>
                 <p>{t('quantizer.unsavedBody')}</p>
                 <div className="unsaved-dialog-buttons">
-                  <button
-                    className="btn btn-secondary"
-                    autoFocus
-                    onClick={() => {
-                      setShowUnsavedDialog(false)
-                      pendingCloseRef.current = false
-                    }}
-                  >
+                  <button className="btn btn-secondary" autoFocus onClick={() => setShowUnsavedDialog(false)}>
                     {t('quantizer.continueEditing')}
                   </button>
-                  <button className="btn btn-primary" onClick={handleDiscardChanges}>
+                  <button className="btn btn-primary" onClick={onClose}>
                     {t('quantizer.discardClose')}
                   </button>
                 </div>
