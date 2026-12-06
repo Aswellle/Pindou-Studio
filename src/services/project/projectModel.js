@@ -10,10 +10,13 @@
  *   - cells 为等长二维数组,值只能是 null 或大写 #RRGGBB;
  *   - grid.width/height 是权威尺寸,兼容旧 gridSize/gridWidth/gridHeight;
  *   - 统计值(颜色数/总颗数)不作为权威字段持久化,由 cells 计算;
- *   - source/privacy/revision/settings 为可选扩展,旧数据读取时补默认值。
+ *   - source/privacy/revision/settings 为可选扩展,旧数据读取时补默认值;
+ *   - source.generation 是 Q 版生成记录(溯源信息,不是权威统计),读取时逐字段校验。
  *
  * 纯函数模块:不依赖 React、浏览器 API 或 Supabase,可在 Node/测试中直接运行。
  */
+
+import { normalizeGenerationRecord } from './generationRecord'
 
 export const PROJECT_SCHEMA_VERSION = 1
 
@@ -143,6 +146,9 @@ export function createProject({
       mimeType: null,
       sourceTemplateId: null,
       attribution: null,
+      // 生成记录:图纸最初由 Q 版生成器生成时的参数摘要与质量指标(溯源信息,
+      // 不是权威统计);非生成来源或旧数据为 null。
+      generation: null,
       ...(isPlainObject(source) ? source : {}),
     },
     privacy: { visibility: 'private' },
@@ -287,6 +293,7 @@ export function normalizeProject(input, options = {}) {
     createdAt: input.createdAt,
   })
 
+  const source = isPlainObject(input.source) ? input.source : {}
   return {
     ...base,
     updatedAt: toIso(input.updatedAt) || base.updatedAt,
@@ -295,7 +302,8 @@ export function normalizeProject(input, options = {}) {
       paletteId: input.palette?.paletteId || 'perler',
       sourcePaletteId: input.palette?.sourcePaletteId ?? null,
     },
-    source: { ...base.source, ...(isPlainObject(input.source) ? input.source : {}) },
+    // 生成记录来自存储层 / 文件,必须过形状校验:对不上的当作没有。
+    source: { ...base.source, ...source, generation: normalizeGenerationRecord(source.generation) },
     privacy: { ...base.privacy, ...(isPlainObject(input.privacy) ? input.privacy : {}) },
     revision: { ...base.revision, ...(isPlainObject(input.revision) ? input.revision : {}) },
     settings: { ...base.settings, ...(isPlainObject(input.settings) ? input.settings : {}) },
