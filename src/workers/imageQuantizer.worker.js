@@ -17,7 +17,7 @@ import {
   samplePixelGrid,
   smoothGridFeatures,
 } from '../services/imageStyles/pixelStyleProcessor.js'
-import { extractGridFeatures } from '../services/imageStyles/pixelGridFeatures.js'
+import { extractGridFeatures, resolveSubjectBounds } from '../services/imageStyles/pixelGridFeatures.js'
 import { runPixelArtEngine } from '../services/imageStyles/pixelArtPipeline.js'
 
 const paletteCache = new Map()
@@ -1556,11 +1556,14 @@ function quantizePixelStyle(source, width, height, palette, options, qualityMode
       ? detectBackground(samplePixelGrid(source, width, height).data, width, height, null, true)
       : null
 
+  const subject = resolveSubjectBounds(source, width, height, settings)
   const features = extractGridFeatures(source, width, height, {
     samplingQuality: settings.samplingQuality,
     alphaPolicy: settings.alphaPolicy,
     alphaBlankThreshold: threshold,
     backgroundMask: background?.mask ?? null,
+    subjectBounds: subject?.subjectBounds ?? null,
+    targetBounds: subject?.targetBounds ?? null,
   })
   reportProgress(30)
 

@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { PERLER_PALETTE } from '../../data/palettes/perler.js'
-import { extractGridFeatures } from './pixelGridFeatures.js'
+import { extractGridFeatures, resolveSubjectBounds } from './pixelGridFeatures.js'
 import { runPixelArtEngine } from './pixelArtPipeline.js'
 import { applyStyleColorTransform, smoothGridFeatures } from './pixelStyleProcessor.js'
 import { getPixelStylePreset, normalizePixelStyleSettings, PIXEL_STYLE_IDS } from './pixelStylePresets.js'
@@ -54,10 +54,13 @@ const singleton = image(8, 8, (x, y) => (x === 3 && y === 3 ? [20, 16, 14, 255] 
 function run(styleId, source, width, height) {
   const preset = getPixelStylePreset(styleId)
   const settings = normalizePixelStyleSettings(styleId)
+  const subject = resolveSubjectBounds(source, width, height, settings)
   const features = extractGridFeatures(source, width, height, {
     samplingQuality: settings.samplingQuality,
     alphaPolicy: settings.alphaPolicy,
     alphaBlankThreshold: settings.alphaBlankThreshold,
+    subjectBounds: subject?.subjectBounds ?? null,
+    targetBounds: subject?.targetBounds ?? null,
   })
   const smoothed = preset.pipeline.includes('smooth') ? smoothGridFeatures(features, settings) : features
   const styled = applyStyleColorTransform(smoothed, settings).features
@@ -98,8 +101,14 @@ describe('像素引擎 Golden 样例', () => {
       }
       const sprite = run(styleId, transparentSprite, 8, 8)
       expect(sprite.labels[0]).toBe(0xffff)
-      expect(sprite.labels[9]).toBe(0xffff)
       expect(sprite.labels[8 * 2 + 2]).not.toBe(0xffff)
+      // 只有 sprite 会把 Alpha 主体 contain 到 (1,1)-(6,6)，其余风格按整图映射。
+      if (styleId === 'sprite') {
+        expect(sprite.labels[8 * 1 + 1]).not.toBe(0xffff)
+        expect(sprite.labels[8 * 7 + 7]).toBe(0xffff)
+      } else {
+        expect(sprite.labels[9]).toBe(0xffff)
+      }
     }
   })
 

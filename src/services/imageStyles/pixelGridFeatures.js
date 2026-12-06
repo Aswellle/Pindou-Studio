@@ -54,6 +54,75 @@ function percentile(values, ratio) {
   return sorted[index]
 }
 
+function validateBounds(bounds, width, height, label, integer) {
+  const { x0, y0, x1, y1 } = bounds
+  const values = [x0, y0, x1, y1]
+  if (
+    !values.every(Number.isFinite) ||
+    x0 < 0 ||
+    y0 < 0 ||
+    x1 > width ||
+    y1 > height ||
+    x1 <= x0 ||
+    y1 <= y0 ||
+    (integer && !values.every(Number.isInteger))
+  ) {
+    throw new RangeError(`Invalid pixel style ${label} bounds`)
+  }
+}
+
+/**
+ * Sprite 的主体框:只有 Alpha 轮廓可用且主体没有铺满整图时,才把非透明
+ * bounding box 按 contain 放进目标网格(保留 spritePaddingCells 留白)。
+ * 无 Alpha、主体几乎铺满或设置不是 alpha-bounds 时返回 null,继续用整图,
+ * 不做任何自动抠图猜测。
+ */
+export function resolveSubjectBounds(source, gridWidth, gridHeight, settings) {
+  if (settings?.subjectPolicy !== 'alpha-bounds') return null
+  validateImage(source)
+  validateGrid(gridWidth, gridHeight)
+  const { data, width, height } = source
+  let minX = width
+  let minY = height
+  let maxX = -1
+  let maxY = -1
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (data[(y * width + x) * 4 + 3] <= 8) continue
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (y < minY) minY = y
+      if (y > maxY) maxY = y
+    }
+  }
+  if (maxX < 0) return null
+  const subjectWidth = maxX - minX + 1
+  const subjectHeight = maxY - minY + 1
+  if (subjectWidth * subjectHeight >= width * height * 0.98) return null
+  const padding = Math.max(0, Math.min(8, Math.round(settings.spritePaddingCells ?? 0)))
+  const availableWidth = gridWidth - 2 * padding
+  const availableHeight = gridHeight - 2 * padding
+  if (availableWidth < 1 || availableHeight < 1) return null
+  const aspect = subjectWidth / subjectHeight
+  let targetWidth
+  let targetHeight
+  if (availableWidth / availableHeight > aspect) {
+    targetHeight = availableHeight
+    targetWidth = Math.max(1, Math.round(availableHeight * aspect))
+  } else {
+    targetWidth = availableWidth
+    targetHeight = Math.max(1, Math.round(availableWidth / aspect))
+  }
+  targetWidth = Math.min(availableWidth, targetWidth)
+  targetHeight = Math.min(availableHeight, targetHeight)
+  const x0 = Math.floor((gridWidth - targetWidth) / 2)
+  const y0 = Math.floor((gridHeight - targetHeight) / 2)
+  return {
+    subjectBounds: { x0: minX, y0: minY, x1: maxX + 1, y1: maxY + 1 },
+    targetBounds: { x0, y0, x1: x0 + targetWidth, y1: y0 + targetHeight },
+  }
+}
+
 /**
  * @returns {{
  *   width: number, height: number, samplesPerAxis: number, cellCount: number,
@@ -78,9 +147,24 @@ export function extractGridFeatures(image, gridWidth, gridHeight, options = {}) 
     alphaBlankThreshold = 0.35,
     backgroundColor = null,
     backgroundMask = null,
+    subjectBounds = null,
+    targetBounds = null,
   } = options
   const maxPerAxis = samplingQuality === 'high' ? 3 : 2
   const { data, width: sourceWidth, height: sourceHeight } = image
+  if (Boolean(subjectBounds) !== Boolean(targetBounds)) {
+    throw new RangeError('Pixel style subjectBounds and targetBounds must be provided together')
+  }
+  const subject = subjectBounds ?? { x0: 0, y0: 0, x1: sourceWidth, y1: sourceHeight }
+  const target = targetBounds ?? { x0: 0, y0: 0, x1: gridWidth, y1: gridHeight }
+  if (subjectBounds) {
+    validateBounds(subject, sourceWidth, sourceHeight, 'subject', false)
+    validateBounds(target, gridWidth, gridHeight, 'target', true)
+  }
+  const subjectWidth = subject.x1 - subject.x0
+  const subjectHeight = subject.y1 - subject.y0
+  const targetWidth = target.x1 - target.x0
+  const targetHeight = target.y1 - target.y0
   const cellCount = gridWidth * gridHeight
   const sampleStride = maxPerAxis * maxPerAxis
 
@@ -104,13 +188,15 @@ export function extractGridFeatures(image, gridWidth, gridHeight, options = {}) 
   const subArea = new Float64Array(sampleStride)
 
   for (let gy = 0; gy < gridHeight; gy += 1) {
-    const y0 = (gy * sourceHeight) / gridHeight
-    const y1 = ((gy + 1) * sourceHeight) / gridHeight
+    if (gy < target.y0 || gy >= target.y1) continue
+    const y0 = subject.y0 + ((gy - target.y0) / targetHeight) * subjectHeight
+    const y1 = subject.y0 + ((gy + 1 - target.y0) / targetHeight) * subjectHeight
     const cellHeight = y1 - y0
     for (let gx = 0; gx < gridWidth; gx += 1) {
+      if (gx < target.x0 || gx >= target.x1) continue
       const cell = gy * gridWidth + gx
-      const x0 = (gx * sourceWidth) / gridWidth
-      const x1 = ((gx + 1) * sourceWidth) / gridWidth
+      const x0 = subject.x0 + ((gx - target.x0) / targetWidth) * subjectWidth
+      const x1 = subject.x0 + ((gx + 1 - target.x0) / targetWidth) * subjectWidth
       const cellWidth = x1 - x0
       const cellArea = cellWidth * cellHeight
       const axisX = cellWidth < 1 ? 1 : maxPerAxis
@@ -237,6 +323,12 @@ export function extractGridFeatures(image, gridWidth, gridHeight, options = {}) 
     alphaBlankThreshold,
     composite,
     bgLinear,
+    subject,
+    target,
+    subjectWidth,
+    subjectHeight,
+    targetWidth,
+    targetHeight,
     result,
   })
   return result
@@ -254,6 +346,12 @@ function computeEdges(context) {
     alphaBlankThreshold,
     composite,
     bgLinear,
+    subject,
+    target,
+    subjectWidth,
+    subjectHeight,
+    targetWidth,
+    targetHeight,
     result,
   } = context
   const { edgeStrength, edgeRight, edgeDown } = result
@@ -278,8 +376,14 @@ function computeEdges(context) {
   const gradientSum = new Float64Array(cellCount)
   const gradientCount = new Uint32Array(cellCount)
   for (let y = 1; y < sourceHeight - 1; y += 1) {
-    const cellY = Math.min(gridHeight - 1, Math.floor(((y + 0.5) * gridHeight) / sourceHeight))
+    if (y < subject.y0 || y >= subject.y1) continue
+    const cellY = Math.min(
+      target.y1 - 1,
+      target.y0 + Math.floor(((y + 0.5 - subject.y0) / subjectHeight) * targetHeight)
+    )
+    if (cellY < target.y0) continue
     for (let x = 1; x < sourceWidth - 1; x += 1) {
+      if (x < subject.x0 || x >= subject.x1) continue
       const top = (y - 1) * sourceWidth
       const mid = y * sourceWidth
       const bottom = (y + 1) * sourceWidth
@@ -293,7 +397,11 @@ function computeEdges(context) {
         2 * luma[bottom + x] +
         luma[bottom + x + 1] -
         (luma[top + x - 1] + 2 * luma[top + x] + luma[top + x + 1])
-      const cellX = Math.min(gridWidth - 1, Math.floor(((x + 0.5) * gridWidth) / sourceWidth))
+      const cellX = Math.min(
+        target.x1 - 1,
+        target.x0 + Math.floor(((x + 0.5 - subject.x0) / subjectWidth) * targetWidth)
+      )
+      if (cellX < target.x0) continue
       const cell = cellY * gridWidth + cellX
       gradientSum[cell] += Math.sqrt(gx * gx + gy * gy)
       gradientCount[cell] += 1

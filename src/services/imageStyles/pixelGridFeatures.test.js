@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { extractGridFeatures } from './pixelGridFeatures.js'
+import { extractGridFeatures, resolveSubjectBounds } from './pixelGridFeatures.js'
 
 function image(width, height, pixel) {
   const data = new Uint8ClampedArray(width * height * 4)
@@ -131,5 +131,37 @@ describe('网格特征提取', () => {
     )
     const valid = image(9, 9, () => [0, 0, 0, 255])
     expect(() => extractGridFeatures(valid, 201, 9)).toThrow(RangeError)
+  })
+})
+
+describe('Sprite 主体框', () => {
+  it('按 Alpha 轮廓 contain 到目标区域并保留留白', () => {
+    const source = image(8, 8, (x, y) =>
+      x >= 2 && x < 6 && y >= 2 && y < 6 ? [80, 170, 90, 255] : [0, 0, 0, 0]
+    )
+    const bounds = resolveSubjectBounds(source, 8, 8, {
+      subjectPolicy: 'alpha-bounds',
+      spritePaddingCells: 1,
+    })
+    expect(bounds).toEqual({
+      subjectBounds: { x0: 2, y0: 2, x1: 6, y1: 6 },
+      targetBounds: { x0: 1, y0: 1, x1: 7, y1: 7 },
+    })
+    const features = extractGridFeatures(source, 8, 8, bounds)
+    expect(features.coverage[0]).toBe(0)
+    expect(features.coverage[1 * 8 + 1]).toBe(1)
+    expect(features.coverage[6 * 8 + 6]).toBe(1)
+    expect(features.coverage[7 * 8 + 7]).toBe(0)
+  })
+
+  it('无 Alpha、铺满整图或非 alpha-bounds 时返回 null，不做自动抠图', () => {
+    const opaque = image(8, 8, () => [10, 20, 30, 255])
+    expect(
+      resolveSubjectBounds(opaque, 8, 8, { subjectPolicy: 'alpha-bounds', spritePaddingCells: 1 })
+    ).toBeNull()
+    const sprite = image(8, 8, (x, y) => (x >= 2 && x < 6 && y >= 2 && y < 6 ? [1, 2, 3, 255] : [0, 0, 0, 0]))
+    expect(
+      resolveSubjectBounds(sprite, 8, 8, { subjectPolicy: 'preserve', spritePaddingCells: 1 })
+    ).toBeNull()
   })
 })
