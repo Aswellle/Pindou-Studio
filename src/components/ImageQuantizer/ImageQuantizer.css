@@ -1115,6 +1115,24 @@
   flex-wrap: wrap;
   gap: 4px 10px;
 }
+.quantizer-page-pixel-art .quantizer-footer .btn-primary:not(:disabled) {
+  /* 站点常规主按钮的白字在橙底上不足 4.5:1；仅在新模式使用暖墨。 */
+  color: #201a15;
+}
+.quantizer-page-pixel-art .setting-hint,
+.quantizer-page-pixel-art .range-labels {
+  color: var(--quantizer-muted);
+}
+.quantizer-page .settings-changed-warning {
+  color: var(--quantizer-ink);
+  border-inline-start: 2px solid var(--warning);
+  padding-inline-start: 6px;
+}
+@media (max-width: 980px) {
+  .quantizer-page-pixel-art .result-section {
+    scroll-margin-block-start: 7rem;
+  }
+}
 .quantizer-style-badge {
   color: var(--quantizer-ink);
   font-weight: var(--font-weight-semibold);

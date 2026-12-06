@@ -339,6 +339,14 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
   const blankCells = result?.blankCells ?? (result ? result.width * result.height - totalBeads : 0)
   const emptyResult = Boolean(result && totalBeads === 0)
 
+  useEffect(() => {
+    if (!generated || generated.result !== result || !resultIsChibi) return
+    // 单列时结果在全部设置之后，生成完先展示图纸。
+    if (window.matchMedia?.('(max-width: 980px)')?.matches) {
+      resultPreviewRef.current?.closest('.result-section')?.scrollIntoView?.({ block: 'start' })
+    }
+  }, [generated, result, resultIsChibi])
+
   const releaseUpload = useCallback(() => {
     const upload = uploadRef.current
     uploadRef.current = null
@@ -561,7 +569,7 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
 
   // 独立功能页：不继承站点导航，页面内部提供自己的返回与状态层。
   return (
-    <div className="quantizer-page">
+    <div className={`quantizer-page${isChibi ? ' quantizer-page-pixel-art' : ''}`}>
       <div className="quantizer-shell">
         <header className="quantizer-header">
           <BackButton size="lg" onClick={handleClose} />
