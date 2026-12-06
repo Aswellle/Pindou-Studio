@@ -8,17 +8,17 @@ export function useImageQuantizer() {
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const workerRef = useRef(null)
-  const genRef = useRef(0)              // 量化代次:过期 worker 的消息一律丢弃
+  const genRef = useRef(0) // 量化代次:过期 worker 的消息一律丢弃
   const pendingRejectRef = useRef(null) // 当前挂起 Promise 的 reject,cancel 时解开
 
   const quantize = useCallback(async (imageFile, options) => {
     const {
-      gridSize = 29,        // 向后兼容：正方形
-      gridWidth,            // Phase 3: 非正方形宽
-      gridHeight,           // Phase 3: 非正方形高
+      gridSize = 29, // 向后兼容：正方形
+      gridWidth, // Phase 3: 非正方形宽
+      gridHeight, // Phase 3: 非正方形高
       maxColors = 29,
       paletteId = 'perler',
-      dithering = 'none',   // 'none' | 'floyd-steinberg' | 'ordered'
+      dithering = 'none', // 'none' | 'floyd-steinberg' | 'ordered'
       brightness = 0,
       contrast = 0,
       highQuality = true,
@@ -26,7 +26,7 @@ export function useImageQuantizer() {
       removeBackground = true,
       colorSpace = 'lab',
       imageMode = 'auto',
-      randomSeed = null
+      randomSeed = null,
     } = options
 
     const outW = gridWidth || gridSize
@@ -74,14 +74,13 @@ export function useImageQuantizer() {
       if (workerRef.current) workerRef.current.terminate()
       const gen = ++genRef.current
 
-      workerRef.current = new Worker(
-        new URL('../workers/imageQuantizer.worker.js', import.meta.url),
-        { type: 'module' }
-      )
+      workerRef.current = new Worker(new URL('../workers/imageQuantizer.worker.js', import.meta.url), {
+        type: 'module',
+      })
 
       return new Promise((resolve, reject) => {
         pendingRejectRef.current = reject
-        workerRef.current.onmessage = (e) => {
+        workerRef.current.onmessage = e => {
           const { type, progress: prog, payload, error: err } = e.data
           if (gen !== genRef.current) return // 过期代次的消息直接丢弃
 
@@ -89,8 +88,19 @@ export function useImageQuantizer() {
             setProgress(prog)
           } else if (type === 'COMPLETE') {
             // 将 Transferable 索引格式还原为 canvasData 二维数组，保持上游 API 不变
-            const { indexBuffer, width, height, quantizedColors, colorStats, BLANK_MARKER,
-              detectedType, requestedMode, effectiveMaxColors, effectiveDithering, qualityMode: effectiveQualityMode } = payload
+            const {
+              indexBuffer,
+              width,
+              height,
+              quantizedColors,
+              colorStats,
+              BLANK_MARKER,
+              detectedType,
+              requestedMode,
+              effectiveMaxColors,
+              effectiveDithering,
+              qualityMode: effectiveQualityMode,
+            } = payload
             const indices = new Uint16Array(indexBuffer)
             const BLANK = BLANK_MARKER ?? 0xffff
 
@@ -105,9 +115,16 @@ export function useImageQuantizer() {
             }
 
             const compatPayload = {
-              canvasData, colorStats, quantizedColors, width, height,
-              detectedType, requestedMode, effectiveMaxColors, effectiveDithering,
-              qualityMode: effectiveQualityMode
+              canvasData,
+              colorStats,
+              quantizedColors,
+              width,
+              height,
+              detectedType,
+              requestedMode,
+              effectiveMaxColors,
+              effectiveDithering,
+              qualityMode: effectiveQualityMode,
             }
             setResult(compatPayload)
             setIsProcessing(false)
@@ -125,7 +142,7 @@ export function useImageQuantizer() {
           }
         }
 
-        workerRef.current.onerror = (err) => {
+        workerRef.current.onerror = err => {
           if (gen !== genRef.current) return
           setError(err.message)
           setIsProcessing(false)
@@ -143,9 +160,9 @@ export function useImageQuantizer() {
               imageData: {
                 width: scaledWidth,
                 height: scaledHeight,
-                data: pixelBuffer   // ArrayBuffer（Transferable）
+                data: pixelBuffer, // ArrayBuffer（Transferable）
               },
-              gridSize,             // 向后兼容
+              gridSize, // 向后兼容
               gridWidth: outW,
               gridHeight: outH,
               maxColors,
@@ -158,10 +175,10 @@ export function useImageQuantizer() {
               removeBackground,
               colorSpace,
               imageMode,
-              randomSeed
-            }
+              randomSeed,
+            },
           },
-          [pixelBuffer]             // Transferable list — 零拷贝
+          [pixelBuffer] // Transferable list — 零拷贝
         )
       })
     } catch (err) {
@@ -197,7 +214,7 @@ export function useImageQuantizer() {
     error,
     quantize,
     cancel,
-    reset
+    reset,
   }
 }
 
@@ -205,8 +222,14 @@ function loadImage(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
     const img = new Image()
-    img.onload = () => { URL.revokeObjectURL(url); resolve(img) } // 解码完成后释放,不泄漏 URL 注册项
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('图片加载失败')) } // 包装错误,避免 err.message undefined
+    img.onload = () => {
+      URL.revokeObjectURL(url)
+      resolve(img)
+    } // 解码完成后释放,不泄漏 URL 注册项
+    img.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('图片加载失败'))
+    } // 包装错误,避免 err.message undefined
     img.src = url
   })
 }
