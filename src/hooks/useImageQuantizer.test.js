@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useImageQuantizer } from './useImageQuantizer'
+import { CANCEL_GRACE_MS, useImageQuantizer } from './useImageQuantizer'
 
 let images, workers, ctx, file, createUrl, revokeUrl
 
@@ -61,13 +61,17 @@ async function decode(index = 0) {
   return workers.at(-1)
 }
 
-function complete(worker, metadata = {}) {
-  // 真实 Worker 会把请求里的 settingsFingerprint 原样带回;Hook 会校验两者一致。
+function complete(worker, metadata = {}, envelope = {}) {
+  // 真实 Worker 会把请求里的任务身份与 settingsFingerprint 原样带回;Hook 会逐项核对。
   const request = worker.postMessage.mock.calls[0][0].payload
   act(() =>
     worker.onmessage({
       data: {
         type: 'COMPLETE',
+        requestId: request.requestId ?? undefined,
+        generationRevision: request.generationRevision,
+        sourceRevision: request.sourceRevision,
+        ...envelope,
         payload: {
           indexBuffer: new Uint16Array([0, 65535]).buffer,
           width: 2,
@@ -165,5 +169,106 @@ describe('useImageQuantizer', () => {
     expect(await failedCanvas).toMatchObject({ message: 'Image canvas unavailable' })
     expect(hook.result.current.isProcessing).toBe(false)
     expect(workers).toHaveLength(1)
+  })
+})
+
+describe('Q 版任务的协作式取消', () => {
+  const chibi = { renderMode: 'chibi', pixelStyle: 'chibi' }
+  const identityOf = worker => {
+    const { requestId, generationRevision, sourceRevision } = worker.postMessage.mock.calls[0][0].payload
+    return { requestId, generationRevision, sourceRevision }
+  }
+
+  it('请求携带任务身份;重新生成时代次递增,同一文件的源图 revision 不变', async () => {
+    const hook = renderHook(() => useImageQuantizer())
+    const jobs = []
+    const workersByJob = []
+    for (const pixelStyle of ['chibi', 'retro', 'chibi']) {
+      jobs.push(start(hook, { ...chibi, pixelStyle }))
+      workersByJob.push(await decode(workersByJob.length))
+    }
+    expect(await jobs[0]).toMatchObject({ message: 'CANCELLED' })
+    expect(await jobs[1]).toMatchObject({ message: 'CANCELLED' })
+    const [a, b, c] = workersByJob.map(identityOf)
+    expect(new Set([a.requestId, b.requestId, c.requestId]).size).toBe(3)
+    expect([a.generationRevision, b.generationRevision, c.generationRevision]).toEqual([1, 2, 3])
+    expect(new Set([a.sourceRevision, b.sourceRevision, c.sourceRevision]).size).toBe(1)
+    complete(workersByJob[2], { renderMode: 'chibi', pixelStyle: 'chibi' })
+    expect(await jobs[2]).toMatchObject({ pixelStyle: 'chibi' })
+  })
+
+  it('取消先发 CANCEL,收到对应 CANCELLED 后才终止 Worker;迟到的结果被丢弃', async () => {
+    const hook = renderHook(() => useImageQuantizer())
+    const pending = start(hook, chibi)
+    const worker = await decode()
+    const { requestId } = identityOf(worker)
+    act(() => hook.result.current.cancel())
+    expect(await pending).toMatchObject({ message: 'CANCELLED' })
+    expect(worker.terminate).not.toHaveBeenCalled()
+    expect(worker.postMessage.mock.calls[1][0]).toEqual({
+      type: 'CANCEL',
+      payload: { requestId },
+    })
+    // 回执错配:不是这次取消的回应,不终止。
+    act(() => worker.onmessage({ data: { type: 'CANCELLED', requestId: 'another-job' } }))
+    expect(worker.terminate).not.toHaveBeenCalled()
+    // 迟到的完成结果:任务已被取消,不改任何状态。
+    complete(worker, { renderMode: 'chibi' }, { requestId })
+    expect(hook.result.current).toMatchObject({
+      result: null,
+      isProcessing: false,
+      progress: 0,
+      error: null,
+    })
+    expect(worker.terminate).not.toHaveBeenCalled()
+    act(() => worker.onmessage({ data: { type: 'CANCELLED', requestId } }))
+    expect(worker.terminate).toHaveBeenCalledOnce()
+  })
+
+  it('Worker 在宽限期内不回应时强制终止', async () => {
+    vi.useFakeTimers()
+    try {
+      const hook = renderHook(() => useImageQuantizer())
+      const pending = start(hook, chibi)
+      const worker = await decode()
+      act(() => hook.result.current.cancel())
+      expect(await pending).toMatchObject({ message: 'CANCELLED' })
+      expect(worker.terminate).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(CANCEL_GRACE_MS - 1))
+      expect(worker.terminate).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(1))
+      expect(worker.terminate).toHaveBeenCalledOnce()
+      // 强制终止之后到达的回执不会再次终止。
+      const { requestId } = identityOf(worker)
+      act(() => worker.onmessage({ data: { type: 'CANCELLED', requestId } }))
+      expect(worker.terminate).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('终态消息的任务身份或代次不符时不接受结果', async () => {
+    const hook = renderHook(() => useImageQuantizer())
+    const pending = start(hook, chibi)
+    const worker = await decode()
+    complete(worker, { renderMode: 'chibi' }, { generationRevision: 99 })
+    expect(await pending).toMatchObject({ message: 'Invalid quantization revision' })
+    expect(hook.result.current).toMatchObject({ result: null, isProcessing: false })
+
+    const misrouted = start(hook, chibi)
+    const other = await decode(1)
+    complete(other, { renderMode: 'chibi' }, { requestId: 'not-this-job' })
+    expect(await misrouted).toMatchObject({ message: 'Invalid quantization request' })
+    expect(hook.result.current.result).toBeNull()
+  })
+
+  it('正常完成仍然立即终止 Worker,不经过 CANCEL', async () => {
+    const hook = renderHook(() => useImageQuantizer())
+    const pending = start(hook, chibi)
+    const worker = await decode()
+    complete(worker, { renderMode: 'chibi', pixelStyle: 'chibi' })
+    expect(await pending).toMatchObject({ renderMode: 'chibi' })
+    expect(worker.terminate).toHaveBeenCalledOnce()
+    expect(worker.postMessage.mock.calls).toHaveLength(1)
   })
 })
