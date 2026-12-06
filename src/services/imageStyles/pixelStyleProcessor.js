@@ -1,6 +1,7 @@
 import { linearRgbToOklab, oklabDistanceSq, oklabToRgb, srgbToLinear } from './colorMath.js'
 import { PIXEL_FEATURE_MAX_GRID_SIZE } from './pixelGridFeatures.js'
 import { normalizePixelStyleSettings, PIXEL_STYLE_MAX_SOURCE_SIZE } from './pixelStylePresets.js'
+import { drainSteps } from './stepRunner.js'
 
 export const PIXEL_STYLE_MAX_GRID_SIZE = PIXEL_FEATURE_MAX_GRID_SIZE
 
@@ -41,6 +42,10 @@ function sampleAxis(source, target) {
  * 回归测试,不要在新代码里继续使用它。
  */
 export function samplePixelGrid(image, width, height) {
+  return drainSteps(samplePixelGridSteps(image, width, height))
+}
+
+export function* samplePixelGridSteps(image, width, height) {
   validateImage(image, PIXEL_STYLE_MAX_SOURCE_SIZE)
   validateSize(width, height, PIXEL_STYLE_MAX_GRID_SIZE)
   const { data: source, width: sourceWidth, height: sourceHeight } = image
@@ -74,6 +79,7 @@ export function samplePixelGrid(image, width, height) {
       data[i + 2] = blue / alpha
       data[i + 3] = 255
     }
+    yield
   }
   return { data, width, height }
 }
@@ -227,6 +233,10 @@ function sharedBoundary(features, cell, dx, dy) {
  * smoothingStrength = 0 时严格返回原对象。
  */
 export function smoothGridFeatures(features, settings) {
+  return drainSteps(smoothGridFeatureSteps(features, settings))
+}
+
+export function* smoothGridFeatureSteps(features, settings) {
   const strength = settings.smoothingStrength
   if (!(strength > 0)) return features
   const { width, height, cellCount, meanOklab, coverage, sampleOklab, sampleWeight, samplesPerAxis } =
@@ -271,6 +281,7 @@ export function smoothGridFeatures(features, settings) {
       nextMean[cell * 3 + 1] = center[1] + (sumA / total - center[1]) * strength
       nextMean[cell * 3 + 2] = center[2] + (sumB / total - center[2]) * strength
     }
+    yield
   }
 
   // 子样本随格均值一起平移,保留格内结构;只夹紧 L,不改变 a/b 的相对关系。
@@ -289,6 +300,7 @@ export function smoothGridFeatures(features, settings) {
       nextSamples[slot * 3 + 1] = sampleOklab[slot * 3 + 1] + da
       nextSamples[slot * 3 + 2] = sampleOklab[slot * 3 + 2] + db
     }
+    if ((cell & 1023) === 1023) yield
   }
 
   return { ...features, meanOklab: nextMean, sampleOklab: nextSamples }
@@ -303,6 +315,10 @@ export function smoothGridFeatures(features, settings) {
  * 检测和兼容入口使用)。
  */
 export function applyStyleColorTransform(features, settings, adjustments = {}) {
+  return drainSteps(styleColorTransformSteps(features, settings, adjustments))
+}
+
+export function* styleColorTransformSteps(features, settings, adjustments = {}) {
   const { brightness = 0, contrast = 0 } = adjustments
   const brightnessShift = Number.isFinite(brightness) ? Math.max(-1, Math.min(1, brightness / 100)) : 0
   const contrastFactor = Number.isFinite(contrast) ? Math.max(0, Math.min(2, 1 + contrast / 100)) : 1
@@ -352,6 +368,7 @@ export function applyStyleColorTransform(features, settings, adjustments = {}) {
       nextSamples[slot * 3 + 1] = transformed[1]
       nextSamples[slot * 3 + 2] = transformed[2]
     }
+    if ((cell & 511) === 511) yield
   }
 
   return {

@@ -5,11 +5,19 @@
  * 全部函数只接收纯数据(feature、palette OKLab、TypedArray),不依赖 Worker、
  * DOM 或 React;排序、tie-break 与扫描顺序全部显式固定,同一输入重复运行得到
  * 完全相同的结果。
+ *
+ * 每个阶段写成 generator(`*Steps`),在格子块 / 贪心步之间 yield:同步入口用
+ * drainSteps 一次跑完(测试、Golden),Worker 用分块驱动器让出事件循环并响应
+ * 取消。两种驱动走同一段代码,让出位置不参与任何计算。
  */
 
 import { oklabDistanceSq, rgbToOklab } from './colorMath.js'
+import { drainSteps } from './stepRunner.js'
 
 export const PIXEL_BLANK = 0xffff
+/** 每处理这么多格子让出一次;只影响让出频率,不影响结果(必须是 2 的幂)。 */
+export const QUANTIZER_CELL_CHUNK = 1024
+const CELL_CHUNK_MASK = QUANTIZER_CELL_CHUNK - 1
 
 const BAYER_4X4 = Object.freeze([
   [0, 8, 2, 10],
@@ -19,6 +27,7 @@ const BAYER_4X4 = Object.freeze([
 ])
 
 const MAX_REPRESENTATIVES = 512
+const MAX_SWAP_PASSES = 2
 const SIGMA_R = 0.12
 const TWO_SIGMA_SQ = 2 * SIGMA_R * SIGMA_R
 
@@ -54,6 +63,10 @@ export function paletteToOklab(paletteColors) {
  * 返回的颜色顺序按品牌色卡原顺序排列,保证 label 与指纹稳定。
  */
 export function selectBeadPaletteSubset(features, paletteColors, maxColors, options = {}) {
+  return drainSteps(paletteSubsetSteps(features, paletteColors, maxColors, options))
+}
+
+export function* paletteSubsetSteps(features, paletteColors, maxColors, options = {}) {
   const { alphaBlankThreshold = 0.35 } = options
   const paletteLabs = paletteToOklab(paletteColors)
   const paletteCount = paletteColors.length
@@ -67,18 +80,20 @@ export function selectBeadPaletteSubset(features, paletteColors, maxColors, opti
     }
   }
 
-  const representatives = compressSamples(features, alphaBlankThreshold)
+  const representatives = yield* compressSampleSteps(features, alphaBlankThreshold)
   if (!representatives.length) return { colors: [], oklab: [], indices: [] }
 
   const m = representatives.length
   const dist = new Float32Array(m * paletteCount)
   for (let i = 0; i < m; i += 1) {
-    const sample = representatives[i]
+    const sample = representatives[i].lab
     const base = i * paletteCount
     for (let p = 0; p < paletteCount; p += 1) {
-      dist[base + p] = oklabDistanceSq(sample.lab, paletteLabs[p])
+      dist[base + p] = oklabDistanceSq(sample, paletteLabs[p])
     }
+    if ((i & 31) === 31) yield
   }
+  const weights = Float64Array.from(representatives, item => item.weight)
 
   const selected = []
   const chosen = new Uint8Array(paletteCount)
@@ -91,7 +106,7 @@ export function selectBeadPaletteSubset(features, paletteColors, maxColors, opti
       let objective = 0
       for (let i = 0; i < m; i += 1) {
         const candidate = dist[i * paletteCount + p]
-        objective += representatives[i].weight * Math.min(best[i], candidate)
+        objective += weights[i] * Math.min(best[i], candidate)
         if (objective >= bestObjective) break
       }
       if (
@@ -109,31 +124,52 @@ export function selectBeadPaletteSubset(features, paletteColors, maxColors, opti
       const candidate = dist[i * paletteCount + bestIndex]
       if (candidate < best[i]) best[i] = candidate
     }
+    yield
   }
 
   // 有上限的 1-swap:每轮只接受全局最优的一次替换,最多两轮。
-  for (let pass = 0; pass < 2; pass += 1) {
-    const currentObjective = objectiveOf(selected, representatives, dist, paletteCount)
+  for (let pass = 0; pass < MAX_SWAP_PASSES; pass += 1) {
+    // 每个代表色到当前选中集的最小 / 次小距离:去掉任意一个选中色后的最小
+    // 距离只会是这两者之一,不必每个槽位把其余选中色重扫一遍。
+    const best = new Float32Array(m).fill(Infinity)
+    const second = new Float32Array(m).fill(Infinity)
+    const owner = new Int32Array(m).fill(-1)
+    for (const p of selected) {
+      for (let i = 0; i < m; i += 1) {
+        const candidate = dist[i * paletteCount + p]
+        if (candidate < best[i]) {
+          second[i] = best[i]
+          best[i] = candidate
+          owner[i] = p
+        } else if (candidate < second[i]) {
+          second[i] = candidate
+        }
+      }
+      yield
+    }
+    let currentObjective = 0
+    for (let i = 0; i < m; i += 1) currentObjective += weights[i] * best[i]
+
     let swapFrom = -1
     let swapTo = -1
     let swapObjective = currentObjective
     for (let slot = 0; slot < selected.length; slot += 1) {
-      const without = selected.slice(0, slot).concat(selected.slice(slot + 1))
-      const bestWithout = new Float32Array(m).fill(Infinity)
-      for (const p of without) {
-        for (let i = 0; i < m; i += 1) {
-          const candidate = dist[i * paletteCount + p]
-          if (candidate < bestWithout[i]) bestWithout[i] = candidate
-        }
-      }
+      const removed = selected[slot]
       for (let p = 0; p < paletteCount; p += 1) {
-        if (chosen[p] && selected[slot] !== p) continue
-        if (p === selected[slot]) continue
+        if (chosen[p]) continue
         let objective = 0
+        let pruned = false
         for (let i = 0; i < m; i += 1) {
           const candidate = dist[i * paletteCount + p]
-          objective += representatives[i].weight * Math.min(bestWithout[i], candidate)
+          const floor = owner[i] === removed ? second[i] : best[i]
+          objective += weights[i] * Math.min(floor, candidate)
+          // 各项非负:部分和一旦超过当前最优就不可能被接受,提前结束这一项。
+          if (objective > swapObjective + 1e-12) {
+            pruned = true
+            break
+          }
         }
+        if (pruned) continue
         if (
           objective < swapObjective - 1e-12 ||
           (Math.abs(objective - swapObjective) <= 1e-12 && swapTo >= 0 && p < swapTo)
@@ -143,6 +179,7 @@ export function selectBeadPaletteSubset(features, paletteColors, maxColors, opti
           swapTo = p
         }
       }
+      yield
     }
     if (swapFrom < 0 || !(swapObjective < currentObjective - 1e-12)) break
     chosen[selected[swapFrom]] = 0
@@ -158,24 +195,12 @@ export function selectBeadPaletteSubset(features, paletteColors, maxColors, opti
   }
 }
 
-function objectiveOf(selected, representatives, dist, paletteCount) {
-  const best = new Float32Array(representatives.length).fill(Infinity)
-  for (const p of selected) {
-    for (let i = 0; i < representatives.length; i += 1) {
-      const candidate = dist[i * paletteCount + p]
-      if (candidate < best[i]) best[i] = candidate
-    }
-  }
-  let objective = 0
-  for (let i = 0; i < representatives.length; i += 1) objective += representatives[i].weight * best[i]
-  return objective
-}
-
-function compressSamples(features, alphaBlankThreshold) {
+function* compressSampleSteps(features, alphaBlankThreshold) {
   const { cellCount, coverage, samplesPerAxis, sampleOklab, sampleWeight, edgeStrength } = features
   const stride = samplesPerAxis * samplesPerAxis
   const buckets = new Map()
   for (let cell = 0; cell < cellCount; cell += 1) {
+    if ((cell & CELL_CHUNK_MASK) === 0 && cell) yield
     if (coverage[cell] < alphaBlankThreshold) continue
     // 边缘权重有上限,避免少量高梯度噪点压过主体大面积颜色。
     const edgeBoost = 1 + Math.min(0.35, edgeStrength[cell] * 0.35)
@@ -215,6 +240,10 @@ function compressSamples(features, alphaBlankThreshold) {
  * 子样本权重在特征提取时已归一化;空白格不计算,保持 0。
  */
 export function buildDataCosts(features, paletteOklab, options = {}) {
+  return drainSteps(dataCostSteps(features, paletteOklab, options))
+}
+
+export function* dataCostSteps(features, paletteOklab, options = {}) {
   const { alphaBlankThreshold = 0.35 } = options
   const { cellCount, coverage, samplesPerAxis, sampleOklab, sampleWeight } = features
   const paletteCount = paletteOklab.length
@@ -222,15 +251,22 @@ export function buildDataCosts(features, paletteOklab, options = {}) {
   if (!paletteCount) return costs
   const stride = samplesPerAxis * samplesPerAxis
   for (let cell = 0; cell < cellCount; cell += 1) {
+    if ((cell & CELL_CHUNK_MASK) === 0 && cell) yield
     if (coverage[cell] < alphaBlankThreshold) continue
     const base = cell * paletteCount
     for (let sub = 0; sub < stride; sub += 1) {
       const slot = cell * stride + sub
       const weight = sampleWeight[slot]
       if (!(weight > 0)) continue
-      const sample = [sampleOklab[slot * 3], sampleOklab[slot * 3 + 1], sampleOklab[slot * 3 + 2]]
+      const L = sampleOklab[slot * 3]
+      const a = sampleOklab[slot * 3 + 1]
+      const b = sampleOklab[slot * 3 + 2]
       for (let p = 0; p < paletteCount; p += 1) {
-        costs[base + p] += weight * oklabDistanceSq(sample, paletteOklab[p])
+        const target = paletteOklab[p]
+        const dL = L - target[0]
+        const da = a - target[1]
+        const db = b - target[2]
+        costs[base + p] += weight * (dL * dL + da * da + db * db)
       }
     }
   }
@@ -239,10 +275,15 @@ export function buildDataCosts(features, paletteOklab, options = {}) {
 
 /** 每格取 data cost 最低的品牌色;平局取色卡顺序更靠前的,空白格保持 BLANK。 */
 export function assignLabels(features, costs, paletteCount, options = {}) {
+  return drainSteps(labelAssignmentSteps(features, costs, paletteCount, options))
+}
+
+export function* labelAssignmentSteps(features, costs, paletteCount, options = {}) {
   const { alphaBlankThreshold = 0.35 } = options
   const labels = new Uint16Array(features.cellCount).fill(PIXEL_BLANK)
   if (!paletteCount) return labels
   for (let cell = 0; cell < features.cellCount; cell += 1) {
+    if ((cell & CELL_CHUNK_MASK) === 0 && cell) yield
     if (features.coverage[cell] < alphaBlankThreshold) continue
     const base = cell * paletteCount
     let best = 0
@@ -264,13 +305,17 @@ export function assignLabels(features, costs, paletteCount, options = {}) {
  * edgeProtection × edgeStrength 门控,不跨越轮廓、不进入透明格。
  */
 export function applyStyleDithering(labels, features, paletteOklab, costs, settings, options = {}) {
+  return drainSteps(styleDitheringSteps(labels, features, paletteOklab, costs, settings, options))
+}
+
+export function* styleDitheringSteps(labels, features, paletteOklab, costs, settings, options = {}) {
   const { alphaBlankThreshold = 0.35 } = options
   const strength = settings.ditherStrength
   if (settings.ditherMode === 'none' || !(strength > 0) || paletteOklab.length < 2) return labels
   if (settings.ditherMode === 'bayer-4x4') {
-    return bayerDither(labels, features, paletteOklab, costs, settings, alphaBlankThreshold)
+    return yield* bayerDitherSteps(labels, features, paletteOklab, costs, settings, alphaBlankThreshold)
   }
-  return floydSteinbergDither(labels, features, paletteOklab, settings, alphaBlankThreshold)
+  return yield* floydSteinbergDitherSteps(labels, features, paletteOklab, settings, alphaBlankThreshold)
 }
 
 function ditherGate(features, cell, settings) {
@@ -281,11 +326,12 @@ function ditherGate(features, cell, settings) {
   return textureGate * (1 - settings.edgeProtection * features.edgeStrength[cell])
 }
 
-function bayerDither(labels, features, paletteOklab, costs, settings, alphaBlankThreshold) {
+function* bayerDitherSteps(labels, features, paletteOklab, costs, settings, alphaBlankThreshold) {
   const { width, cellCount, coverage, meanOklab, edgeStrength } = features
   const paletteCount = paletteOklab.length
   const result = Uint16Array.from(labels)
   for (let cell = 0; cell < cellCount; cell += 1) {
+    if ((cell & CELL_CHUNK_MASK) === 0 && cell) yield
     if (coverage[cell] < alphaBlankThreshold) continue
     const base = cell * paletteCount
     let p0 = 0
@@ -332,7 +378,7 @@ function bayerDither(labels, features, paletteOklab, costs, settings, alphaBlank
   return result
 }
 
-function floydSteinbergDither(labels, features, paletteOklab, settings, alphaBlankThreshold) {
+function* floydSteinbergDitherSteps(labels, features, paletteOklab, settings, alphaBlankThreshold) {
   const { width, height, cellCount, coverage, meanOklab, edgeRight, edgeDown } = features
   const paletteCount = paletteOklab.length
   const result = Uint16Array.from(labels)
@@ -392,6 +438,7 @@ function floydSteinbergDither(labels, features, paletteOklab, settings, alphaBla
       addError(x, y, 0, 1, 5 / 16)
       addError(x, y, dir, 1, 1 / 16)
     }
+    yield
   }
   return result
 }
@@ -402,6 +449,10 @@ function floydSteinbergDither(labels, features, paletteOklab, settings, alphaBla
  * 只在局部能量严格下降时接受,平局取更小的色卡索引。
  */
 export function optimizeLabels(labels, costs, features, paletteOklab, settings, options = {}) {
+  return drainSteps(optimizeLabelSteps(labels, costs, features, paletteOklab, settings, options))
+}
+
+export function* optimizeLabelSteps(labels, costs, features, paletteOklab, settings, options = {}) {
   const { alphaBlankThreshold = 0.35 } = options
   const paletteCount = paletteOklab.length
   const { width, height, cellCount, coverage, meanOklab, edgeRight, edgeDown } = features
@@ -410,6 +461,7 @@ export function optimizeLabels(labels, costs, features, paletteOklab, settings, 
   const gaps = []
   const confidence = new Float32Array(cellCount)
   for (let cell = 0; cell < cellCount; cell += 1) {
+    if ((cell & CELL_CHUNK_MASK) === 0 && cell) yield
     if (coverage[cell] < alphaBlankThreshold) continue
     const base = cell * paletteCount
     let best = Infinity
@@ -438,12 +490,20 @@ export function optimizeLabels(labels, costs, features, paletteOklab, settings, 
   const result = Uint16Array.from(labels)
   let changes = 0
 
+  // 每格最多四个邻居、五个候选色,用固定大小的暂存区,不在逐格循环里分配对象。
+  const neighbors = new Int32Array(4)
+  const neighborWeights = new Float64Array(4)
+  const candidates = new Int32Array(5)
+  const edgeProtection = settings.edgeProtection
+  let neighborCount = 0
+  let costBase = 0
+
   const neighborWeight = (cell, dx, dy) => {
     const nx = (cell % width) + dx
     const ny = Math.floor(cell / width) + dy
-    if (nx < 0 || nx >= width || ny < 0 || ny >= height) return null
+    if (nx < 0 || nx >= width || ny < 0 || ny >= height) return 0
     const neighbor = ny * width + nx
-    if (coverage[neighbor] < alphaBlankThreshold) return null
+    if (coverage[neighbor] < alphaBlankThreshold) return 0
     const boundary =
       dx > 0
         ? edgeRight[cell]
@@ -456,49 +516,108 @@ export function optimizeLabels(labels, costs, features, paletteOklab, settings, 
       [meanOklab[cell * 3], meanOklab[cell * 3 + 1], meanOklab[cell * 3 + 2]],
       [meanOklab[neighbor * 3], meanOklab[neighbor * 3 + 1], meanOklab[neighbor * 3 + 2]]
     )
-    const weight = Math.exp(-distance / TWO_SIGMA_SQ) * (1 - settings.edgeProtection * boundary)
-    return weight > 0 ? { neighbor, weight } : null
+    const weight = Math.exp(-distance / TWO_SIGMA_SQ) * (1 - edgeProtection * boundary)
+    if (!(weight > 0)) return 0
+    return weight
+  }
+
+  // 邻居按 左、右、上、下 的固定顺序累加,与逐对象版本逐位一致。
+  const energyOf = candidate => {
+    let value = costs[costBase + candidate]
+    for (let n = 0; n < neighborCount; n += 1) {
+      if (result[neighbors[n]] !== candidate) value += lambda * neighborWeights[n]
+    }
+    return value
   }
 
   for (let iteration = 0; iteration < 4; iteration += 1) {
     let changed = 0
     const forward = iteration % 2 === 0
     for (let step = 0; step < cellCount; step += 1) {
+      if ((step & CELL_CHUNK_MASK) === 0 && step) yield
       const cell = forward ? step : cellCount - 1 - step
       if (coverage[cell] < alphaBlankThreshold) continue
       if (confidence[cell] > protection) continue
       const x = cell % width
       const y = Math.floor(cell / width)
-      const neighbors = []
-      const left = x > 0 ? neighborWeight(cell, -1, 0) : null
-      const right = x + 1 < width ? neighborWeight(cell, 1, 0) : null
-      const up = y > 0 ? neighborWeight(cell, 0, -1) : null
-      const down = y + 1 < height ? neighborWeight(cell, 0, 1) : null
-      for (const item of [left, right, up, down]) if (item) neighbors.push(item)
-      if (!neighbors.length) continue
-      const candidates = new Set([result[cell]])
-      for (const item of neighbors) candidates.add(result[item.neighbor])
-      const sorted = Array.from(candidates).sort((a, b) => a - b)
-      const base = cell * paletteCount
-      const energy = candidate => {
-        let value = costs[base + candidate]
-        for (const item of neighbors) {
-          if (result[item.neighbor] !== candidate) value += lambda * item.weight
+      neighborCount = 0
+      if (x > 0) {
+        const weight = neighborWeight(cell, -1, 0)
+        if (weight > 0) {
+          neighbors[neighborCount] = cell - 1
+          neighborWeights[neighborCount] = weight
+          neighborCount += 1
         }
-        return value
       }
-      const currentEnergy = energy(result[cell])
-      let bestLabel = result[cell]
+      if (x + 1 < width) {
+        const weight = neighborWeight(cell, 1, 0)
+        if (weight > 0) {
+          neighbors[neighborCount] = cell + 1
+          neighborWeights[neighborCount] = weight
+          neighborCount += 1
+        }
+      }
+      if (y > 0) {
+        const weight = neighborWeight(cell, 0, -1)
+        if (weight > 0) {
+          neighbors[neighborCount] = cell - width
+          neighborWeights[neighborCount] = weight
+          neighborCount += 1
+        }
+      }
+      if (y + 1 < height) {
+        const weight = neighborWeight(cell, 0, 1)
+        if (weight > 0) {
+          neighbors[neighborCount] = cell + width
+          neighborWeights[neighborCount] = weight
+          neighborCount += 1
+        }
+      }
+      if (!neighborCount) continue
+
+      // 候选 = 当前色与四邻颜色去重后升序(平局时小索引优先依赖这个顺序)。
+      const current = result[cell]
+      let candidateCount = 0
+      candidates[candidateCount] = current
+      candidateCount += 1
+      for (let n = 0; n < neighborCount; n += 1) {
+        const label = result[neighbors[n]]
+        let seen = false
+        for (let c = 0; c < candidateCount; c += 1) {
+          if (candidates[c] === label) {
+            seen = true
+            break
+          }
+        }
+        if (!seen) {
+          candidates[candidateCount] = label
+          candidateCount += 1
+        }
+      }
+      for (let c = 1; c < candidateCount; c += 1) {
+        const value = candidates[c]
+        let d = c - 1
+        while (d >= 0 && candidates[d] > value) {
+          candidates[d + 1] = candidates[d]
+          d -= 1
+        }
+        candidates[d + 1] = value
+      }
+
+      costBase = cell * paletteCount
+      const currentEnergy = energyOf(current)
+      let bestLabel = current
       let bestEnergy = currentEnergy
-      for (const candidate of sorted) {
-        if (candidate === result[cell]) continue
-        const value = energy(candidate)
+      for (let c = 0; c < candidateCount; c += 1) {
+        const candidate = candidates[c]
+        if (candidate === current) continue
+        const value = energyOf(candidate)
         if (value < bestEnergy - 1e-9 || (Math.abs(value - bestEnergy) <= 1e-12 && candidate < bestLabel)) {
           bestEnergy = value
           bestLabel = candidate
         }
       }
-      if (bestLabel !== result[cell] && bestEnergy < currentEnergy - 1e-9) {
+      if (bestLabel !== current && bestEnergy < currentEnergy - 1e-9) {
         result[cell] = bestLabel
         changed += 1
       }
@@ -506,7 +625,6 @@ export function optimizeLabels(labels, costs, features, paletteOklab, settings, 
     changes += changed
     if (!changed) break
   }
-  // edgeStrength 只用于保持解构字段被使用与后续诊断;不参与本次能量选择。
   return { labels: result, changes }
 }
 
@@ -516,6 +634,10 @@ export function optimizeLabels(labels, costs, features, paletteOklab, settings, 
  * 眼睛、纽扣、花蕊这类强数据支持的单格细节不会被删。
  */
 export function cleanupConservative(labels, costs, features, settings, options = {}) {
+  return drainSteps(conservativeCleanupSteps(labels, costs, features, settings, options))
+}
+
+export function* conservativeCleanupSteps(labels, costs, features, settings, options = {}) {
   const { alphaBlankThreshold = 0.35 } = options
   const paletteCount = costs.length / features.cellCount
   const { width, height, cellCount, coverage, edgeStrength } = features
@@ -525,6 +647,7 @@ export function cleanupConservative(labels, costs, features, settings, options =
   let cleaned = 0
 
   for (let start = 0; start < cellCount; start += 1) {
+    if ((start & CELL_CHUNK_MASK) === 0 && start) yield
     if (visited[start] || result[start] === PIXEL_BLANK || coverage[start] < alphaBlankThreshold) continue
     const label = result[start]
     const component = []
@@ -586,26 +709,36 @@ export function cleanupConservative(labels, costs, features, settings, options =
 
 /** 从最终矩阵重新扫描统计,不复用优化前的计数。 */
 export function computeStatistics(labels, paletteColors, features, costs) {
+  return drainSteps(statisticSteps(labels, paletteColors, features, costs))
+}
+
+export function* statisticSteps(labels, paletteColors, features, costs) {
   const paletteCount = paletteColors.length
   const { width, height, cellCount } = features
-  const usage = new Array(paletteCount).fill(0)
+  const usage = new Uint32Array(paletteCount)
   let blankCells = 0
-  const errors = []
+  const errors = new Float64Array(cellCount)
+  let errorCount = 0
   for (let cell = 0; cell < cellCount; cell += 1) {
+    if ((cell & CELL_CHUNK_MASK) === 0 && cell) yield
     const label = labels[cell]
     if (label === PIXEL_BLANK) {
       blankCells += 1
       continue
     }
     usage[label] += 1
-    if (paletteCount > 0) errors.push(Math.sqrt(Math.max(0, costs[cell * paletteCount + label])))
+    if (paletteCount > 0) errors[errorCount++] = Math.sqrt(Math.max(0, costs[cell * paletteCount + label]))
   }
+  // 只排序实际写入的部分;TypedArray 的 sort 即数值升序,均值按排序后的顺序累加。
+  const sortedErrors = errors.subarray(0, errorCount)
+  sortedErrors.sort()
 
   const visited = new Uint8Array(cellCount)
   let totalComponents = 0
   let singletonComponentCount = 0
   let smallComponentCellCount = 0
   for (let start = 0; start < cellCount; start += 1) {
+    if ((start & CELL_CHUNK_MASK) === 0 && start) yield
     if (visited[start] || labels[start] === PIXEL_BLANK) continue
     const label = labels[start]
     let area = 0
@@ -632,9 +765,10 @@ export function computeStatistics(labels, paletteColors, features, costs) {
     if (area <= 2) smallComponentCellCount += area
   }
 
-  errors.sort((a, b) => a - b)
-  const mean = errors.length ? errors.reduce((sum, value) => sum + value, 0) / errors.length : 0
-  const p95 = errors.length ? errors[Math.min(errors.length - 1, Math.ceil(errors.length * 0.95) - 1)] : 0
+  let mean = 0
+  for (let i = 0; i < errorCount; i += 1) mean += sortedErrors[i]
+  mean = errorCount ? mean / errorCount : 0
+  const p95 = errorCount ? sortedErrors[Math.min(errorCount - 1, Math.ceil(errorCount * 0.95) - 1)] : 0
   const colorUsage = []
   for (let p = 0; p < paletteCount; p += 1) {
     if (usage[p] > 0) colorUsage.push({ colorId: paletteColors[p].id, count: usage[p] })

@@ -9,12 +9,18 @@
  *
  * 输出全部是紧凑 TypedArray,不创建每格颜色对象;数组布局在下方返回值注释中
  * 说明。纯函数,无 DOM、无随机。
+ *
+ * 提取写成 generator(`gridFeatureSteps`),在网格行与源图行块之间 yield,供 Worker
+ * 分块让出事件循环并响应取消;`extractGridFeatures` 是一次跑完的同步入口。
  */
 
 import { linearLuma, linearRgbToOklab, oklabDistanceSq, srgbToLinear } from './colorMath.js'
+import { drainSteps } from './stepRunner.js'
 
 export const PIXEL_FEATURE_MAX_SOURCE_SIZE = 1800
 export const PIXEL_FEATURE_MAX_GRID_SIZE = 200
+/** 源图梯度每处理这么多行让出一次;只影响让出频率,不影响结果。 */
+export const FEATURE_SOURCE_ROW_CHUNK = 16
 
 function validateImage(image) {
   if (!image || typeof image !== 'object') throw new RangeError('Invalid pixel style image')
@@ -139,6 +145,10 @@ export function resolveSubjectBounds(source, gridWidth, gridHeight, settings) {
  * }}
  */
 export function extractGridFeatures(image, gridWidth, gridHeight, options = {}) {
+  return drainSteps(gridFeatureSteps(image, gridWidth, gridHeight, options))
+}
+
+export function* gridFeatureSteps(image, gridWidth, gridHeight, options = {}) {
   validateImage(image)
   validateGrid(gridWidth, gridHeight)
   const {
@@ -294,6 +304,7 @@ export function extractGridFeatures(image, gridWidth, gridHeight, options = {}) 
       }
       variance[cell] = varianceSum
     }
+    yield
   }
 
   const result = {
@@ -312,7 +323,7 @@ export function extractGridFeatures(image, gridWidth, gridHeight, options = {}) 
     sampleWeight,
     sampleCoverage,
   }
-  computeEdges({
+  yield* gridEdgeSteps({
     data,
     sourceWidth,
     sourceHeight,
@@ -334,7 +345,7 @@ export function extractGridFeatures(image, gridWidth, gridHeight, options = {}) 
   return result
 }
 
-function computeEdges(context) {
+function* gridEdgeSteps(context) {
   const {
     data,
     sourceWidth,
@@ -358,60 +369,75 @@ function computeEdges(context) {
   const cellCount = gridWidth * gridHeight
 
   // 源图梯度:线性亮度上做 Sobel,聚合到目标格,再按 95 分位归一化。
-  const luma = new Float32Array(sourceWidth * sourceHeight)
-  for (let i = 0; i < luma.length; i += 1) {
-    const offset = i * 4
-    const alpha = data[offset + 3] / 255
-    if (alpha <= 0 && !composite) continue
-    let r = srgbToLinear(data[offset])
-    let g = srgbToLinear(data[offset + 1])
-    let b = srgbToLinear(data[offset + 2])
-    if (composite) {
-      r = r * alpha + bgLinear[0] * (1 - alpha)
-      g = g * alpha + bgLinear[1] * (1 - alpha)
-      b = b * alpha + bgLinear[2] * (1 - alpha)
+  // 亮度行用 3 行环形缓冲,按源图行块推进:Sobel 在第 y 行只需要 y-1、y、y+1,
+  // 不必为整张源图预留一份亮度图,块与块之间还可以让出事件循环。
+  const luma = new Float32Array(3 * sourceWidth)
+  const writeLumaRow = y => {
+    const base = (y % 3) * sourceWidth
+    for (let x = 0; x < sourceWidth; x += 1) {
+      const offset = (y * sourceWidth + x) * 4
+      const alpha = data[offset + 3] / 255
+      let value = 0
+      if (alpha > 0 || composite) {
+        let r = srgbToLinear(data[offset])
+        let g = srgbToLinear(data[offset + 1])
+        let b = srgbToLinear(data[offset + 2])
+        if (composite) {
+          r = r * alpha + bgLinear[0] * (1 - alpha)
+          g = g * alpha + bgLinear[1] * (1 - alpha)
+          b = b * alpha + bgLinear[2] * (1 - alpha)
+        }
+        value = linearLuma(r, g, b)
+      }
+      luma[base + x] = value
     }
-    luma[i] = linearLuma(r, g, b)
   }
   const gradientSum = new Float64Array(cellCount)
   const gradientCount = new Uint32Array(cellCount)
+  if (sourceHeight >= 3) {
+    writeLumaRow(0)
+    writeLumaRow(1)
+  }
   for (let y = 1; y < sourceHeight - 1; y += 1) {
-    if (y < subject.y0 || y >= subject.y1) continue
+    // 下一行写进 (y+1)%3,覆盖的是早已不用的第 y-2 行。
+    writeLumaRow(y + 1)
     const cellY = Math.min(
       target.y1 - 1,
       target.y0 + Math.floor(((y + 0.5 - subject.y0) / subjectHeight) * targetHeight)
     )
-    if (cellY < target.y0) continue
-    for (let x = 1; x < sourceWidth - 1; x += 1) {
-      if (x < subject.x0 || x >= subject.x1) continue
-      const top = (y - 1) * sourceWidth
-      const mid = y * sourceWidth
-      const bottom = (y + 1) * sourceWidth
-      const gx =
-        luma[top + x + 1] +
-        2 * luma[mid + x + 1] +
-        luma[bottom + x + 1] -
-        (luma[top + x - 1] + 2 * luma[mid + x - 1] + luma[bottom + x - 1])
-      const gy =
-        luma[bottom + x - 1] +
-        2 * luma[bottom + x] +
-        luma[bottom + x + 1] -
-        (luma[top + x - 1] + 2 * luma[top + x] + luma[top + x + 1])
-      const cellX = Math.min(
-        target.x1 - 1,
-        target.x0 + Math.floor(((x + 0.5 - subject.x0) / subjectWidth) * targetWidth)
-      )
-      if (cellX < target.x0) continue
-      const cell = cellY * gridWidth + cellX
-      gradientSum[cell] += Math.sqrt(gx * gx + gy * gy)
-      gradientCount[cell] += 1
+    if (y >= subject.y0 && y < subject.y1 && cellY >= target.y0) {
+      const top = ((y - 1) % 3) * sourceWidth
+      const mid = (y % 3) * sourceWidth
+      const bottom = ((y + 1) % 3) * sourceWidth
+      for (let x = 1; x < sourceWidth - 1; x += 1) {
+        if (x < subject.x0 || x >= subject.x1) continue
+        const gx =
+          luma[top + x + 1] +
+          2 * luma[mid + x + 1] +
+          luma[bottom + x + 1] -
+          (luma[top + x - 1] + 2 * luma[mid + x - 1] + luma[bottom + x - 1])
+        const gy =
+          luma[bottom + x - 1] +
+          2 * luma[bottom + x] +
+          luma[bottom + x + 1] -
+          (luma[top + x - 1] + 2 * luma[top + x] + luma[top + x + 1])
+        const cellX = Math.min(
+          target.x1 - 1,
+          target.x0 + Math.floor(((x + 0.5 - subject.x0) / subjectWidth) * targetWidth)
+        )
+        if (cellX < target.x0) continue
+        const cell = cellY * gridWidth + cellX
+        gradientSum[cell] += Math.sqrt(gx * gx + gy * gy)
+        gradientCount[cell] += 1
+      }
     }
+    if ((y & (FEATURE_SOURCE_ROW_CHUNK - 1)) === 0) yield
   }
   const gradientMean = new Float32Array(cellCount)
   for (let i = 0; i < cellCount; i += 1) {
     gradientMean[i] = gradientCount[i] > 0 ? gradientSum[i] / gradientCount[i] : 0
   }
-  const gradientWhite = Math.max(0.04, percentile(Array.from(gradientMean), 0.95))
+  const gradientWhite = Math.max(0.04, percentile(gradientMean, 0.95))
 
   // 相邻格边界:OKLab 距离先减去绝对下限再按白点归一化,避免平滑渐变被
   // 「分位数归一化」整体放大成满强度边缘;透明边界直接视为轮廓。
@@ -434,6 +460,7 @@ function computeEdges(context) {
         if (value > 0) boundaryValues.push(value)
       }
     }
+    yield
   }
   const boundaryWhite = boundaryValues.length ? Math.max(0.06, percentile(boundaryValues, 0.95)) : 1
 
@@ -448,6 +475,7 @@ function computeEdges(context) {
       const gradient = edgeLevel(gradientMean[cell], gradientWhite, 0.004)
       edgeStrength[cell] = Math.max(gradient, edgeRight[cell], edgeDown[cell], left, up)
     }
+    yield
   }
 }
 
