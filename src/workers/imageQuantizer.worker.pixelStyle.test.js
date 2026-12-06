@@ -3,12 +3,14 @@ import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PERLER_PALETTE } from '../data/palettes/perler.js'
 import { PIXEL_STYLE_IDS } from '../services/imageStyles/pixelStylePresets.js'
+import { pixelStyleFingerprintForSettings } from '../services/imageStyles/pixelStyleFingerprint.js'
 
 const DEFAULTS = {
   gridWidth: 21,
   gridHeight: 16,
   maxColors: 12,
   paletteColors: PERLER_PALETTE.colors,
+  paletteId: 'perler',
   dithering: 'auto',
   randomSeed: 20261206,
 }
@@ -136,6 +138,16 @@ describe('Q 版 Worker 协议', () => {
               : 'none',
       })
       expect(result.quantizedColors.length).toBeLessThanOrEqual(12)
+      expect(result.settingsFingerprint).toBe(
+        pixelStyleFingerprintForSettings({
+          styleId: pixelStyle,
+          gridWidth: 21,
+          gridHeight: 16,
+          paletteId: 'perler',
+          maxColors: 12,
+          seed: 20261206,
+        })
+      )
       expect(result.indexBuffer.byteLength).toBe(2 * 21 * 16)
       expect(calls.at(-1)[1]).toEqual([result.indexBuffer])
       const progress = calls

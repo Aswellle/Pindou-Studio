@@ -4,6 +4,7 @@ import {
   getPixelStylePreset,
   resolvePixelStyleSourceSize,
 } from '../services/imageStyles/pixelStylePresets.js'
+import { pixelStyleFingerprintForSettings } from '../services/imageStyles/pixelStyleFingerprint.js'
 import { isSvgFile, ensureSvgSize } from '../utils/imageGuard'
 
 export function useImageQuantizer() {
@@ -46,6 +47,21 @@ export function useImageQuantizer() {
       } = options
       const outW = gridWidth || gridSize
       const outH = gridHeight || gridSize
+      const palette = getPalette(paletteId)
+      // 指纹必须与 Worker 内部用同一组字段计算;maxColors 先按色卡容量收敛,
+      // 否则调用方传入超量色数时两边会得到不同结果。
+      const settingsFingerprint = preset
+        ? pixelStyleFingerprintForSettings({
+            styleId: preset.id,
+            gridWidth: outW,
+            gridHeight: outH,
+            paletteId,
+            maxColors: Math.max(1, Math.min(maxColors, palette.colors.length)),
+            brightness: Number.isFinite(brightness) ? brightness : 0,
+            contrast: Number.isFinite(contrast) ? contrast : 0,
+            removeBackground,
+          })
+        : null
 
       stopJob()
       setIsProcessing(true)
@@ -99,6 +115,9 @@ export function useImageQuantizer() {
             else if (data.type === 'ERROR') fail(new Error(data.error))
             else if (data.type === 'COMPLETE') {
               try {
+                if (preset && data.payload.settingsFingerprint !== settingsFingerprint) {
+                  throw new Error('Invalid quantization fingerprint')
+                }
                 const decoded = decodeResult(data.payload)
                 finish()
                 setResult(decoded)
@@ -119,7 +138,9 @@ export function useImageQuantizer() {
                 gridWidth: outW,
                 gridHeight: outH,
                 maxColors,
-                paletteColors: getPalette(paletteId).colors,
+                paletteColors: palette.colors,
+                paletteId,
+                settingsFingerprint,
                 dithering,
                 brightness,
                 contrast,

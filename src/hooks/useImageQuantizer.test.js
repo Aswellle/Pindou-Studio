@@ -62,6 +62,8 @@ async function decode(index = 0) {
 }
 
 function complete(worker, metadata = {}) {
+  // 真实 Worker 会把请求里的 settingsFingerprint 原样带回;Hook 会校验两者一致。
+  const request = worker.postMessage.mock.calls[0][0].payload
   act(() =>
     worker.onmessage({
       data: {
@@ -72,6 +74,7 @@ function complete(worker, metadata = {}) {
           height: 1,
           quantizedColors: [{ id: 'P01', hex: '#000000' }],
           colorStats: { P01: 1 },
+          settingsFingerprint: request.settingsFingerprint,
           ...metadata,
         },
       },
@@ -105,7 +108,9 @@ describe('useImageQuantizer', () => {
       renderMode: 'chibi',
       pixelStyle: 'retro',
       maxColors: 16,
+      paletteId: 'perler',
     })
+    expect(typeof chibiWorker.postMessage.mock.calls[0][0].payload.settingsFingerprint).toBe('string')
     const metadata = {
       renderMode: 'chibi',
       pixelStyle: 'retro',

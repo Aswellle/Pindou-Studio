@@ -6,7 +6,12 @@
 import {
   getPixelStylePreset,
   normalizePixelStyleSettings,
+  PIXEL_ENGINE_VERSION,
 } from '../services/imageStyles/pixelStylePresets.js'
+import {
+  createPixelStyleFingerprint,
+  paletteRevisionOf,
+} from '../services/imageStyles/pixelStyleFingerprint.js'
 import {
   applyStyleColorTransform,
   samplePixelGrid,
@@ -1535,6 +1540,20 @@ function quantizePixelStyle(source, width, height, palette, options, qualityMode
   const budget = Number.isFinite(options.maxColors) ? Math.floor(options.maxColors) : preset.defaultMaxColors
   const effectiveMaxColors = clamp(budget, 1, Math.min(palette.length, BLANK))
   const threshold = settings.alphaBlankThreshold
+  const fingerprint = createPixelStyleFingerprint({
+    styleId: preset.id,
+    styleVersion: preset.version,
+    gridWidth: width,
+    gridHeight: height,
+    paletteId: options.paletteId ?? null,
+    paletteRevision: paletteRevisionOf(palette),
+    seed: Number.isFinite(options.randomSeed) ? options.randomSeed : 0,
+    maxColors: effectiveMaxColors,
+    brightness: Number.isFinite(options.brightness) ? options.brightness : 0,
+    contrast: Number.isFinite(options.contrast) ? options.contrast : 0,
+    removeBackground: options.removeBackground !== false,
+    settings,
+  })
   reportProgress(12)
 
   // 背景检测沿用第一阶段已经验证过的采样网格;新特征提取随后带 mask 做一次,
@@ -1609,6 +1628,9 @@ function quantizePixelStyle(source, width, height, palette, options, qualityMode
     qualityMode,
     renderMode: 'chibi',
     pixelStyle: preset.id,
+    engineVersion: PIXEL_ENGINE_VERSION,
+    styleVersion: preset.version,
+    settingsFingerprint: fingerprint,
     blankCells: statistics.blankCellCount,
     statistics,
   }

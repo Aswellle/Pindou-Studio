@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
+import { pixelStyleFingerprintForSettings } from '../../services/imageStyles/pixelStyleFingerprint.js'
 import ImageQuantizer from './ImageQuantizer'
 
 const { generate, cancelGeneration } = vi.hoisted(() => ({ generate: vi.fn(), cancelGeneration: vi.fn() }))
@@ -45,7 +46,7 @@ vi.mock('../../hooks/useImageQuantizer', async () => {
   }
 })
 
-function resultFor({ gridWidth, gridHeight, renderMode, pixelStyle }) {
+function resultFor({ gridWidth, gridHeight, renderMode, pixelStyle, ...settings }) {
   const canvasData = Array.from({ length: gridHeight }, () => Array(gridWidth).fill(null))
   canvasData[0][1] = 'P01'
   return {
@@ -54,6 +55,19 @@ function resultFor({ gridWidth, gridHeight, renderMode, pixelStyle }) {
     height: gridHeight,
     renderMode,
     pixelStyle,
+    settingsFingerprint:
+      renderMode === 'chibi'
+        ? pixelStyleFingerprintForSettings({
+            styleId: pixelStyle,
+            gridWidth,
+            gridHeight,
+            paletteId: settings.paletteId,
+            maxColors: settings.maxColors,
+            brightness: settings.brightness,
+            contrast: settings.contrast,
+            removeBackground: settings.removeBackground,
+          })
+        : undefined,
     quantizedColors: [{ id: 'P01', hex: '#FFFFFF' }],
     colorStats: { P01: 1 },
     blankCells: gridWidth * gridHeight - 1,

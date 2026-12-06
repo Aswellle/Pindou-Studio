@@ -10,6 +10,7 @@ import { recommendGridSize, suggestMaxColorsForGrid } from '../../utils/autoGrid
 import { checkImageFile, checkImagePixels, readImageHead, isHeicFile } from '../../utils/imageGuard'
 import { heicToPngBlob } from '../../utils/imageFormats'
 import { DEFAULT_PIXEL_STYLE, getPixelStylePreset } from '../../services/imageStyles/pixelStylePresets.js'
+import { pixelStyleFingerprintForSettings } from '../../services/imageStyles/pixelStyleFingerprint.js'
 import { PixelStylePicker, QuantizerModeSwitch } from './PixelStyleControls'
 import './ImageQuantizer.css'
 
@@ -112,6 +113,21 @@ function analyzeImageElement(img) {
 }
 
 function isResultCurrent(result, current, generated) {
+  // 指纹覆盖引擎/风格版本、色卡 revision 与规范化参数;identity 与逐字段比较
+  // 继续保留,三者同时匹配才算当前结果。
+  const fingerprint =
+    current.renderMode === 'chibi'
+      ? pixelStyleFingerprintForSettings({
+          styleId: current.pixelStyle,
+          gridWidth: current.gridWidth,
+          gridHeight: current.gridHeight,
+          paletteId: current.paletteId,
+          maxColors: current.maxColors,
+          brightness: current.brightness,
+          contrast: current.contrast,
+          removeBackground: current.removeBackground,
+        })
+      : null
   return Boolean(
     result &&
       generated?.result === result &&
@@ -119,7 +135,8 @@ function isResultCurrent(result, current, generated) {
       (result.pixelStyle ?? null) === current.pixelStyle &&
       result.width === current.gridWidth &&
       result.height === current.gridHeight &&
-      Object.keys(current).every(key => current[key] === generated.settings[key])
+      Object.keys(current).every(key => current[key] === generated.settings[key]) &&
+      (fingerprint === null || result.settingsFingerprint === fingerprint)
   )
 }
 
