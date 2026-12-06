@@ -16,7 +16,14 @@
  *   - 不修改入参(所有输出都是新数组/新对象)。
  */
 
-import { createProject, normalizeProject, validateProject, deriveGridDimensions, PROJECT_SCHEMA_VERSION, SOURCE_KINDS } from './projectModel'
+import {
+  createProject,
+  normalizeProject,
+  validateProject,
+  deriveGridDimensions,
+  PROJECT_SCHEMA_VERSION,
+  SOURCE_KINDS,
+} from './projectModel'
 import { createPatternDocument } from '../export/PatternDocument'
 import { getPalette } from '../../data/palettes'
 
@@ -46,7 +53,7 @@ function legacyDimensions(work) {
 export function legacyWorkToProject(work, options = {}) {
   if (!work || !Array.isArray(work.canvasData)) return null
   const { width, height } = legacyDimensions(work)
-  const cells = work.canvasData.map((row) => (Array.isArray(row) ? [...row] : []))
+  const cells = work.canvasData.map(row => (Array.isArray(row) ? [...row] : []))
 
   const project = createProject({
     cells,
@@ -108,7 +115,7 @@ export function canvasToLegacyWork({
   return {
     id: id ?? Date.now(),
     name,
-    canvasData: canvasData.map((row) => [...row]),
+    canvasData: canvasData.map(row => [...row]),
     gridSize: Math.max(width, height),
     gridWidth: isSquare ? null : width,
     gridHeight: isSquare ? null : height,
@@ -116,9 +123,7 @@ export function canvasToLegacyWork({
     savedAt: savedAt || new Date().toISOString(),
     // 来源元数据(可选):不参与尺寸/渲染,原样保留以便「保存 → 重开 → 再保存」不丢来源。
     // sourceKind 必须是白名单值,否则丢弃(存储层是外部输入,不能污染模型)。
-    ...(sourceTemplateId !== null && sourceTemplateId !== undefined
-      ? { sourceTemplateId }
-      : {}),
+    ...(sourceTemplateId !== null && sourceTemplateId !== undefined ? { sourceTemplateId } : {}),
     ...(SOURCE_KINDS.includes(sourceKind) ? { sourceKind } : {}),
   }
 }
@@ -142,7 +147,7 @@ export function normalizeLegacyWork(work) {
   const { width, height } = deriveGridDimensions(work.canvasData)
   if (width <= 0 || height <= 0) return work
 
-  const canvasData = work.canvasData.map((row) => {
+  const canvasData = work.canvasData.map(row => {
     const safe = Array.isArray(row) ? row : []
     if (safe.length === width) return safe
     if (safe.length > width) return safe.slice(0, width)
@@ -183,7 +188,7 @@ export function projectToLegacyWork(project, options = {}) {
   return {
     id: project.id,
     name: project.name || '',
-    canvasData: grid.cells.map((row) => [...row]),
+    canvasData: grid.cells.map(row => [...row]),
     // 方形项目沿用 gridSize,矩形项目同时给出真实宽高(与现有 work 字段语义一致)
     gridSize: Math.max(width, height),
     gridWidth: isSquare ? null : width,
@@ -217,7 +222,7 @@ export function projectToLegacyWork(project, options = {}) {
  */
 export function templateToProject(template, options = {}) {
   if (!template || !Array.isArray(template.pattern)) return null
-  const cells = template.pattern.map((row) => (Array.isArray(row) ? [...row] : []))
+  const cells = template.pattern.map(row => (Array.isArray(row) ? [...row] : []))
   const project = createProject({
     cells,
     name: options.name ?? (template.nameZh || template.name || ''),
@@ -259,7 +264,7 @@ export function projectToTemplatePayload(project, options = {}) {
     category,
     difficulty,
     paletteId: project.palette?.paletteId || 'perler',
-    pattern: grid.cells.map((row) => [...row]),
+    pattern: grid.cells.map(row => [...row]),
   }
 }
 
@@ -281,7 +286,7 @@ export function projectToPatternDocument(project, exportOptions = {}) {
   const paletteId = project.palette?.paletteId || 'perler'
   const { beadStyle = 'professional', designName } = exportOptions
   return createPatternDocument({
-    canvasData: grid.cells.map((row) => [...row]),
+    canvasData: grid.cells.map(row => [...row]),
     gridSize: Math.max(grid.width, grid.height),
     gridWidth: grid.width,
     gridHeight: grid.height,

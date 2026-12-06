@@ -59,7 +59,7 @@ export function projectToFileObject(project) {
     },
     source: {
       kind: project.source?.kind || 'native-file',
-      filename: null,          // 不把用户本机文件名写进文件(隐私)
+      filename: null, // 不把用户本机文件名写进文件(隐私)
       mimeType: null,
       sourceTemplateId: project.source?.sourceTemplateId ?? null,
       attribution: project.source?.attribution ?? null,
@@ -103,11 +103,12 @@ export function projectToFileText(project) {
  */
 export function projectFileName(project, fallbackName = 'pattern') {
   const raw = (project?.name || fallbackName || 'pattern').trim()
-  const safe = raw
-    .replace(/[\\/:*?"<>|]/g, '-')
-    .replace(/\s+/g, ' ')
-    .slice(0, 60)
-    .trim() || 'pattern'
+  const safe =
+    raw
+      .replace(/[\\/:*?"<>|]/g, '-')
+      .replace(/\s+/g, ' ')
+      .slice(0, 60)
+      .trim() || 'pattern'
   const w = project?.grid?.width ?? 0
   const h = project?.grid?.height ?? 0
   return `${safe}-${w}x${h}${PROJECT_FILE_EXTENSION}`
@@ -122,9 +123,9 @@ export function projectFileName(project, fallbackName = 'pattern') {
  */
 export function downloadProjectFile(text, filename, deps = {}) {
   const {
-    createObjectURL = (blob) => URL.createObjectURL(blob),
-    revokeObjectURL = (url) => URL.revokeObjectURL(url),
-    createElement = (tag) => document.createElement(tag),
+    createObjectURL = blob => URL.createObjectURL(blob),
+    revokeObjectURL = url => URL.revokeObjectURL(url),
+    createElement = tag => document.createElement(tag),
     BlobCtor = Blob,
   } = deps
 
@@ -139,5 +140,11 @@ export function downloadProjectFile(text, filename, deps = {}) {
   document.body.removeChild(link)
   // 立即回收:部分浏览器(尤其 Safari)在下载开始前 revoke 会失败,
   // 因此延迟一拍;失败不影响下载本身。
-  setTimeout(() => { try { revokeObjectURL(url) } catch { /* 忽略 */ } }, 1000)
+  setTimeout(() => {
+    try {
+      revokeObjectURL(url)
+    } catch {
+      /* 忽略 */
+    }
+  }, 1000)
 }
