@@ -3,6 +3,9 @@
 //       Floyd-Steinberg/有序抖动, ICM 空间优化, Unsharp Mask 预处理
 // Phase 2: 支持 Transferable ArrayBuffer 输入, outW/outH 非正方形, highQuality/removeBackground 外部控制
 
+import { CLEANUP_LEVELS, getPixelStylePreset } from '../services/imageStyles/pixelStylePresets.js'
+import { applyPixelStyleToImageData, samplePixelGrid } from '../services/imageStyles/pixelStyleProcessor.js'
+
 const paletteCache = new Map()
 const BLANK = 0xffff
 
@@ -257,7 +260,7 @@ function median(values) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
 }
 
-function detectBackground(data, width, height, userThreshold) {
+function detectBackground(data, width, height, userThreshold, removeSolidBorder = false) {
   const edgeCount = width * 2 + height * 2
   const stride = Math.max(1, Math.floor(edgeCount / 5000))
   const colors = []
@@ -315,6 +318,13 @@ function detectBackground(data, width, height, userThreshold) {
   const mad = median(deviations) || 1
   const autoThresh = Math.max(8, Math.min(16, med + 2 * mad))
   const threshold = userThreshold ? Math.max(6, Math.min(24, userThreshold)) : autoThresh
+  // Q 版只切掉高置信度的纯色边框；复杂背景保留给用户手动清理。
+  if (
+    removeSolidBorder &&
+    sampleDists.filter(distance => distance <= threshold).length < colors.length * 0.75
+  ) {
+    return null
+  }
 
   const total = width * height
   const mask = new Uint8Array(total)
@@ -363,14 +373,15 @@ function detectBackground(data, width, height, userThreshold) {
     return dst
   }
 
-  const eroded = erode(mask)
+  // Q 版传入的是已采样网格，再侵蚀一格会在主体四周留下一圈背景；照片规则不变。
+  const background = removeSolidBorder ? mask : erode(mask)
   let covCount = 0
-  for (let i = 0; i < total; i += 1) covCount += eroded[i]
+  for (let i = 0; i < total; i += 1) covCount += background[i]
   const coverage = covCount / total
 
-  if (coverage < 0.005 || coverage > 0.35) return null
+  if (coverage < 0.005 || coverage > (removeSolidBorder ? 0.94 : 0.35)) return null
   // 返回背景参照色 lab：主体显著性（能量函数 E_saliency）需要"与背景的色距"
-  return { mask: eroded, lab: baseLab, coverage }
+  return { mask: background, lab: baseLab, coverage }
 }
 
 // ==================== 能量函数权重（边缘 / 显著性） ====================
@@ -1089,7 +1100,8 @@ function spatialRefinement(
   iterations,
   spatialWeight,
   colorSpace,
-  protection
+  protection,
+  synchronous = false
 ) {
   const useOklab = colorSpace === 'oklab'
   const paletteLabs = useOklab ? activeLabs.oklabs : activeLabs.labs
@@ -1099,6 +1111,8 @@ function spatialRefinement(
   const current = new Uint16Array(outIdx)
 
   for (let iter = 0; iter < iterations; iter++) {
+    // Q 版每轮只读取上一轮邻居，避免色块沿扫描顺序传播；照片保持原有顺序。
+    const previous = synchronous ? current.slice() : current
     let changed = 0
     for (let y = 0; y < outH; y += 1) {
       for (let x = 0; x < outW; x += 1) {
@@ -1115,10 +1129,10 @@ function spatialRefinement(
           bestColor = current[idx]
 
         const neighbors = []
-        if (x > 0 && current[idx - 1] !== BLANK) neighbors.push(current[idx - 1])
-        if (x + 1 < outW && current[idx + 1] !== BLANK) neighbors.push(current[idx + 1])
-        if (y > 0 && current[idx - outW] !== BLANK) neighbors.push(current[idx - outW])
-        if (y + 1 < outH && current[idx + outW] !== BLANK) neighbors.push(current[idx + outW])
+        if (x > 0 && previous[idx - 1] !== BLANK) neighbors.push(previous[idx - 1])
+        if (x + 1 < outW && previous[idx + 1] !== BLANK) neighbors.push(previous[idx + 1])
+        if (y > 0 && previous[idx - outW] !== BLANK) neighbors.push(previous[idx - outW])
+        if (y + 1 < outH && previous[idx + outW] !== BLANK) neighbors.push(previous[idx + outW])
 
         const candidates = new Set()
         candidates.add(current[idx])
@@ -1490,6 +1504,185 @@ function orderedDitherValue(x, y) {
   return matrix[y % 4][x % 4] / 16 - 0.5
 }
 
+// ==================== Q 版像素画 ====================
+
+function selectPixelStylePalette(image, palette, maxColors, quality, colorSpace, protection, randomSeed) {
+  // 压紧非空格再采样，避免透明像素成为黑色训练样本，也不让采样步长漏掉细小主体。
+  const samples = new Uint8ClampedArray(image.data.length)
+  const weights = new Float32Array(protection.length)
+  let filled = 0
+  for (let i = 0; i < protection.length; i += 1) {
+    const offset = 4 * i
+    if (!image.data[offset + 3]) continue
+    samples.set(image.data.subarray(offset, offset + 4), 4 * filled)
+    weights[filled] = 1 + protection[i]
+    filled += 1
+  }
+  if (filled === 0) return { palette: [], labs: { labs: [], oklabs: [] } }
+  const subset = kmeansSelectPalette(
+    { data: samples.subarray(0, 4 * filled), width: filled, height: 1 },
+    maxColors,
+    palette,
+    getPaletteLabs(palette),
+    null,
+    { ...quality, sampleTarget: Math.floor(quality.sampleTarget / 4) },
+    colorSpace,
+    weights,
+    randomSeed
+  )
+  // 共用的选色器可能在锚点已占满预算时再追加颜色；风格模式的目标色数是硬上限。
+  return {
+    palette: subset.palette.slice(0, maxColors),
+    labs: { labs: subset.labs.labs.slice(0, maxColors), oklabs: subset.labs.oklabs.slice(0, maxColors) },
+  }
+}
+
+function quantizePixelStyle(source, width, height, palette, options, qualityMode, reportProgress) {
+  if (!palette.length) throw new RangeError('Missing pixel style palette')
+  const preset = getPixelStylePreset(options.pixelStyle)
+  const budget = Number.isFinite(options.maxColors) ? Math.floor(options.maxColors) : preset.defaultMaxColors
+  const effectiveMaxColors = clamp(budget, 1, Math.min(palette.length, BLANK))
+  const colorSpace = options.colorSpace === 'oklab' ? 'oklab' : 'lab'
+  const useOklab = colorSpace === 'oklab'
+  const quality = QUALITY_PARAMS[qualityMode]
+  const grid = samplePixelGrid(source, width, height)
+  reportProgress(20)
+
+  const hasTransparency = grid.data.some((value, i) => i % 4 === 3 && value === 0)
+  const background =
+    options.removeBackground !== false && !hasTransparency
+      ? detectBackground(grid.data, width, height, null, true)
+      : null
+  const styled = applyPixelStyleToImageData(grid, {
+    pixelStyle: preset.id,
+    brightness: options.brightness,
+    contrast: options.contrast,
+    backgroundMask: background?.mask,
+  })
+  reportProgress(38)
+
+  const { data, edgeMap } = styled
+  const areaColors = Array.from({ length: width * height }, (_, index) => {
+    const i = index * 4
+    if (!data[i + 3]) return null
+    const rgb = [data[i], data[i + 1], data[i + 2]]
+    return { rgb, lab: rgbToLab(...rgb), oklab: useOklab ? rgbToOklab(...rgb) : null }
+  })
+  const edges = computeEdgeStrength(edgeMap)
+  const saliency = computeSaliencyMap(areaColors, edges, width, height, null)
+  const protection = computeProtectionMap(edges, saliency)
+  const { palette: colors, labs } = selectPixelStylePalette(
+    styled,
+    palette,
+    effectiveMaxColors,
+    quality,
+    colorSpace,
+    protection,
+    options.randomSeed
+  )
+  reportProgress(60)
+
+  let indices = Uint16Array.from(areaColors, color =>
+    color ? nearestColor(useOklab ? color.oklab : color.lab, colors, labs, colorSpace) : BLANK
+  )
+  reportProgress(76)
+
+  const { spatialWeight, cleanup, preserveChecker } = preset.refinement
+  if (colors.length > 1) {
+    if (Math.min(width, height) <= 120) {
+      spatialRefinement(
+        indices,
+        areaColors,
+        colors,
+        labs,
+        width,
+        height,
+        Math.min(3, quality.refinementIterations),
+        0.15 * spatialWeight,
+        colorSpace,
+        protection,
+        true
+      )
+    }
+    const threshold = (useOklab ? 0.08 : 8) * CLEANUP_LEVELS[cleanup]
+    if (!preserveChecker) {
+      indices = suppressCheckerboard(
+        indices,
+        areaColors,
+        colors,
+        labs,
+        width,
+        height,
+        colorSpace,
+        threshold
+      ).suppressed
+    }
+    indices = cleanupIsolatedBeads(
+      indices,
+      areaColors,
+      colors,
+      labs,
+      width,
+      height,
+      colorSpace,
+      threshold
+    ).cleaned
+    if (quality.cleanup && cleanup !== 'conservative') {
+      indices = cleanupTinyIslands(
+        indices,
+        areaColors,
+        colors,
+        labs,
+        width,
+        height,
+        colorSpace,
+        threshold * 0.75,
+        protection
+      ).cleaned
+    }
+  }
+  reportProgress(91)
+
+  // 只在低梯度区域加弱有序抖动，并在清理之后写入，不污染纯色区、轮廓和空格。
+  if (preset.dithering === 'ordered' && colors.length > 1) {
+    const lightness = useOklab ? 1 : 100
+    for (let i = 0; i < indices.length; i += 1) {
+      if (indices[i] === BLANK || edgeMap[i] < 0.02 || edgeMap[i] > 0.13) continue
+      const color = areaColors[i]
+      const [l, a, b] = useOklab ? color.oklab : color.lab
+      const offset = orderedDitherValue(i % width, Math.floor(i / width)) * 0.06 * lightness
+      indices[i] = nearestColor([clamp(l + offset, 0, lightness), a, b], colors, labs, colorSpace)
+    }
+  }
+
+  let blankCells = 0
+  const colorStats = {}
+  for (const index of indices) {
+    if (index === BLANK) blankCells += 1
+    else {
+      const id = colors[index].id
+      colorStats[id] = (colorStats[id] ?? 0) + 1
+    }
+  }
+  reportProgress(100)
+  return {
+    indexBuffer: indices.buffer,
+    width,
+    height,
+    quantizedColors: colors,
+    colorStats,
+    BLANK_MARKER: BLANK,
+    detectedType: null,
+    requestedMode: null,
+    effectiveMaxColors,
+    effectiveDithering: preset.dithering,
+    qualityMode,
+    renderMode: 'chibi',
+    pixelStyle: preset.id,
+    blankCells,
+  }
+}
+
 // ==================== 主处理流程 ====================
 
 self.onmessage = event => {
@@ -1549,6 +1742,19 @@ self.onmessage = event => {
       }
       const hiResW = imageData.width
       const hiResH = imageData.height
+      if (payload.renderMode === 'chibi') {
+        const result = quantizePixelStyle(
+          { data: hiResData, width: hiResW, height: hiResH },
+          outW,
+          outH,
+          palette,
+          payload,
+          activeQualityMode,
+          progress => self.postMessage({ type: 'PROGRESS', progress })
+        )
+        self.postMessage({ type: 'COMPLETE', payload: result }, [result.indexBuffer])
+        return
+      }
       // 图片两维都不大于网格时不能直接 1:1 映射(会越界读 undefined → NaN),
       // 必须走边缘感知分支(内含放大)。canDirectMap 为 true 时走原逻辑。
       const canDirectMap = hiResW >= outW && hiResH >= outH
@@ -1960,8 +2166,10 @@ self.onmessage = event => {
       // 颜色统计 — 全部后处理(合并/棋盘/孤立豆)结束后统一重算,确保计数准确
       const colorStats = {}
       const finalCounts = new Array(activePalette.length).fill(0)
+      let blankCells = 0
       for (let i = 0; i < outW * outH; i += 1) {
         if (outIdx[i] !== BLANK) finalCounts[outIdx[i]] += 1
+        else blankCells += 1
       }
       for (let i = 0; i < activePalette.length; i += 1) {
         if (finalCounts[i] > 0) colorStats[activePalette[i].id] = finalCounts[i]
@@ -1987,6 +2195,9 @@ self.onmessage = event => {
             effectiveMaxColors,
             effectiveDithering,
             qualityMode: activeQualityMode,
+            renderMode: 'photo',
+            pixelStyle: null,
+            blankCells,
           },
         },
         [outIdx.buffer]
