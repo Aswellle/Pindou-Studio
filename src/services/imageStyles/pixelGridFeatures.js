@@ -14,6 +14,7 @@
  * 分块让出事件循环并响应取消;`extractGridFeatures` 是一次跑完的同步入口。
  */
 
+import { subjectBoundsOfMask } from './backgroundMask.js'
 import { linearLuma, linearRgbToOklab, oklabDistanceSq, srgbToLinear } from './colorMath.js'
 import { drainSteps } from './stepRunner.js'
 
@@ -77,35 +78,8 @@ function validateBounds(bounds, width, height, label, integer) {
   }
 }
 
-/**
- * Sprite 的主体框:只有 Alpha 轮廓可用且主体没有铺满整图时,才把非透明
- * bounding box 按 contain 放进目标网格(保留 spritePaddingCells 留白)。
- * 无 Alpha、主体几乎铺满或设置不是 alpha-bounds 时返回 null,继续用整图,
- * 不做任何自动抠图猜测。
- */
-export function resolveSubjectBounds(source, gridWidth, gridHeight, settings) {
-  if (settings?.subjectPolicy !== 'alpha-bounds') return null
-  validateImage(source)
-  validateGrid(gridWidth, gridHeight)
-  const { data, width, height } = source
-  let minX = width
-  let minY = height
-  let maxX = -1
-  let maxY = -1
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      if (data[(y * width + x) * 4 + 3] <= 8) continue
-      if (x < minX) minX = x
-      if (x > maxX) maxX = x
-      if (y < minY) minY = y
-      if (y > maxY) maxY = y
-    }
-  }
-  if (maxX < 0) return null
-  const subjectWidth = maxX - minX + 1
-  const subjectHeight = maxY - minY + 1
-  if (subjectWidth * subjectHeight >= width * height * 0.98) return null
-  const padding = Math.max(0, Math.min(8, Math.round(settings.spritePaddingCells ?? 0)))
+/** 主体 bounding box 按 contain 放进留白后的目标网格,居中。 */
+function fitSubjectTarget(subjectWidth, subjectHeight, gridWidth, gridHeight, padding) {
   const availableWidth = gridWidth - 2 * padding
   const availableHeight = gridHeight - 2 * padding
   if (availableWidth < 1 || availableHeight < 1) return null
@@ -123,9 +97,75 @@ export function resolveSubjectBounds(source, gridWidth, gridHeight, settings) {
   targetHeight = Math.min(availableHeight, targetHeight)
   const x0 = Math.floor((gridWidth - targetWidth) / 2)
   const y0 = Math.floor((gridHeight - targetHeight) / 2)
+  return { x0, y0, x1: x0 + targetWidth, y1: y0 + targetHeight }
+}
+
+/**
+ * Sprite 的主体框:有可信的主体范围时,把 bounding box 按 contain 放进目标
+ * 网格(保留 spritePaddingCells 留白)。
+ *
+ * 可信范围的来源只有两种:
+ * - 上传素材自带的 Alpha 轮廓(subjectPolicy 为 alpha-bounds 或 optional-mask);
+ * - 调用方传入、已被判定为可靠的纯色背景 mask(仅 optional-mask;由
+ *   backgroundMask 的边界 flood-fill 产生,主体压到画幅边缘时不用)。
+ *
+ * 两者都没有、主体几乎铺满整图、或设置不是这两种策略时返回 null,继续用整图。
+ */
+export function resolveSubjectBounds(source, gridWidth, gridHeight, settings, backgroundMask = null) {
+  const policy = settings?.subjectPolicy
+  if (policy !== 'alpha-bounds' && policy !== 'optional-mask') return null
+  validateImage(source)
+  validateGrid(gridWidth, gridHeight)
+  const { data, width, height } = source
+  let minX = width
+  let minY = height
+  let maxX = -1
+  let maxY = -1
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (data[(y * width + x) * 4 + 3] <= 8) continue
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (y < minY) minY = y
+      if (y > maxY) maxY = y
+    }
+  }
+  const padding = Math.max(0, Math.min(8, Math.round(settings.spritePaddingCells ?? 0)))
+  // Alpha 轮廓只在素材确实带透明区、且主体没有铺满整图时才算可信范围;
+  // 完全不透明的图这里的 bounding box 就是整图,不算数,继续看背景 mask。
+  if (maxX >= 0) {
+    const subjectWidth = maxX - minX + 1
+    const subjectHeight = maxY - minY + 1
+    if (subjectWidth * subjectHeight < width * height * 0.98) {
+      const targetBounds = fitSubjectTarget(subjectWidth, subjectHeight, gridWidth, gridHeight, padding)
+      if (!targetBounds) return null
+      return {
+        subjectBounds: { x0: minX, y0: minY, x1: maxX + 1, y1: maxY + 1 },
+        targetBounds,
+      }
+    }
+  }
+  if (policy !== 'optional-mask' || !backgroundMask) return null
+  // 背景分离给出的主体框是格子坐标:换算回源图像素,再走同一套 contain。
+  const cells = subjectBoundsOfMask(backgroundMask, gridWidth, gridHeight)
+  if (!cells) return null
+  if ((cells.x1 - cells.x0) * (cells.y1 - cells.y0) >= gridWidth * gridHeight * 0.9) return null
+  const targetBounds = fitSubjectTarget(
+    cells.x1 - cells.x0,
+    cells.y1 - cells.y0,
+    gridWidth,
+    gridHeight,
+    padding
+  )
+  if (!targetBounds) return null
   return {
-    subjectBounds: { x0: minX, y0: minY, x1: maxX + 1, y1: maxY + 1 },
-    targetBounds: { x0, y0, x1: x0 + targetWidth, y1: y0 + targetHeight },
+    subjectBounds: {
+      x0: (cells.x0 / gridWidth) * width,
+      y0: (cells.y0 / gridHeight) * height,
+      x1: (cells.x1 / gridWidth) * width,
+      y1: (cells.y1 / gridHeight) * height,
+    },
+    targetBounds,
   }
 }
 

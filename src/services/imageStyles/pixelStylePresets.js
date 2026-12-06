@@ -134,7 +134,7 @@ const SETTINGS = {
     toneLevels: 6,
     alphaPolicy: 'preserve-alpha',
     alphaBlankThreshold: 0.45,
-    subjectPolicy: 'alpha-bounds',
+    subjectPolicy: 'optional-mask',
     spritePaddingCells: 1,
   },
 }
