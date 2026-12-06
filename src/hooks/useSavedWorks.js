@@ -4,6 +4,7 @@ import { supabase } from '../services/supabase'
 import { useToast } from '../components/Toast'
 import { normalizeLegacyWork } from '../services/project/adapters'
 import { PROJECT_SCHEMA_VERSION } from '../services/project/projectModel'
+import { normalizeGenerationRecord } from '../services/project/generationRecord'
 import {
   listWorks,
   saveWorkRecord,
@@ -67,6 +68,8 @@ const rowToWork = row =>
     sourceTemplateId: row.source_template_id ?? null,
     // 来源类别(迁移 0024):旧行没有该列 → null,由适配层按 legacy-work 处理
     sourceKind: row.source_kind ?? null,
+    // 生成记录(迁移 0045):旧行没有该列 → null;形状不对的记录当作没有。
+    generation: normalizeGenerationRecord(row.generation),
   })
 const workToRow = (w, { includeMetadata = true } = {}) => {
   const row = {
@@ -92,14 +95,18 @@ const workToRow = (w, { includeMetadata = true } = {}) => {
   }
   // 项目模型版本:每行都写,用于将来判断某行是哪个版本写出来的(升级/迁移依据)。
   row.schema_version = PROJECT_SCHEMA_VERSION
+  // 生成记录(迁移 0045):同样只在有值时发送,普通保存不依赖 0045 是否已执行。
+  if (w.generation) {
+    row.generation = w.generation
+  }
   return row
 }
 
 /**
- * 判断错误是否「目标列不存在」(迁移 0024 尚未执行)。
+ * 判断错误是否「目标列不存在」(迁移 0024 / 0045 尚未执行)。
  *
- * 0024 只是元数据列,缺列不应让用户连作品都保存不了 —— 这种情况下退化为
- * 不写元数据再试一次,数据本体(canvas_data/尺寸/色卡)照常落库。
+ * 0024、0045 只是元数据列,缺列不应让用户连作品都保存不了 —— 这种情况下
+ * 退化为不写元数据再试一次,数据本体(canvas_data/尺寸/色卡)照常落库。
  * PostgREST 报 PGRST204(列不存在)/ 42703(undefined_column),文本里带列名。
  */
 const isMissingMetadataColumn = error => {
@@ -107,7 +114,7 @@ const isMissingMetadataColumn = error => {
   const code = String(error.code || '')
   const text = `${error.message || ''} ${error.details || ''}`
   if (code !== 'PGRST204' && code !== '42703') return false
-  return /source_kind|schema_version|visibility/.test(text)
+  return /source_kind|schema_version|visibility|generation/.test(text)
 }
 
 /**
