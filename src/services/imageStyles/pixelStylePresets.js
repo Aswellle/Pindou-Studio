@@ -40,7 +40,8 @@ const PRESETS = {
     defaultMaxColors: 28,
     sourcePixelsPerCell: 9,
     smoothing: { rangeSigma: 0.16 },
-    grade: { saturation: 1.0, contrast: 1.04, warmth: 0.09 },
+    // 真人样片上保留暖色方向，但减轻中间调被统一染成橙棕色。
+    grade: { saturation: 1.0, contrast: 1.04, warmth: 0.055 },
     toneLevels: 5,
     outline: { strength: 0.24, threshold: 0.22 },
     dithering: 'none',
