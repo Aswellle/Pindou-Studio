@@ -459,6 +459,18 @@ describe('EditorPage · 完成流程', () => {
     expect(document.querySelector('.editor-finish-sheet')).toBeNull()
   })
 
+  it('浮层是模态对话框:aria-modal、Escape 关闭并释放滚动锁', () => {
+    renderEditor()
+    fireEvent.click(screen.getByRole('button', { name: /完成/ }))
+    const sheet = document.querySelector('.editor-finish-sheet')
+    expect(sheet.getAttribute('role')).toBe('dialog')
+    expect(sheet.getAttribute('aria-modal')).toBe('true')
+    expect(document.body.style.overflow).toBe('hidden')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.querySelector('.editor-finish-sheet')).toBeNull()
+    expect(document.body.style.overflow).toBe('')
+  })
+
   it('完成面板的保存/导出分别接回既有回调,未保存时给出提示', () => {
     const { props } = renderEditor({ canvasProps: { ...renderEditorProps(), saveState: 'dirty' } })
     fireEvent.click(screen.getByRole('button', { name: /完成/ }))
@@ -490,7 +502,7 @@ describe('EditorPage · 整理抽屉(低频刚需)', () => {
     fireEvent.click(btn)
 
     // 确认框:后果说明 + 前后两帧预览;此时矩阵还未被改
-    const confirm = document.querySelector('.editor-confirm-sheet')
+    let confirm = document.querySelector('.editor-confirm-sheet')
     expect(confirm).toBeTruthy()
     expect(confirm.textContent).toContain('删除')
     expect(confirm.querySelectorAll('.editor-preview-canvas')).toHaveLength(2)
@@ -499,6 +511,14 @@ describe('EditorPage · 整理抽屉(低频刚需)', () => {
     // 点遮罩不关闭
     fireEvent.click(confirm.parentElement)
     expect(document.querySelector('.editor-confirm-sheet')).toBeTruthy()
+
+    // Escape 只关栈顶的确认框,底下的整理面板保留(嵌套浮层的栈语义)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.querySelector('.editor-confirm-sheet')).toBeNull()
+    expect(document.querySelector('.editor-cleanup-sheet')).toBeTruthy()
+    fireEvent.click(btn)
+    confirm = document.querySelector('.editor-confirm-sheet')
+    expect(confirm).toBeTruthy()
 
     // 取消:不执行,回到更多面板
     fireEvent.click(

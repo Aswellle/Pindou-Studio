@@ -24,6 +24,7 @@ import {
 import { createPortal } from 'react-dom'
 import BackButton from './BackButton'
 import EditorPreview from './EditorPreview'
+import EditorSheet from './EditorSheet'
 import Canvas from './Canvas'
 import EditorCleanupPanel from './EditorCleanupPanel'
 import PickDPad from './PickDPad'
@@ -109,69 +110,55 @@ function PalettePanel({ palette, colorStats, selectedColor, onSelect, onClose })
       )
     : palette.colors
 
-  return createPortal(
-    /* 遮罩点击不关闭:必须按 × 或选完颜色才离开 */
-    <div className="editor-sheet-overlay">
-      <div
-        className="editor-sheet"
-        role="dialog"
-        aria-label={t('palette.title')}
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="editor-sheet-head">
-          <h2>
-            {t('palette.title')}
-            <span className="editor-sheet-sub">{palette.colors.length}</span>
-          </h2>
-          <button
-            type="button"
-            className="editor-sheet-close"
-            onClick={onClose}
-            aria-label={t('common.close')}
-          >
-            <X size={16} />
-          </button>
-        </div>
-        {/* 品牌与颗粒规格:拿到图纸第一件事是确认「这是哪个牌子的色号体系 */}
-        <p className="editor-palette-brand">
-          {t(`palette.brand.${palette.id}`)}
-          <span className="editor-palette-brand-sub">· {t(`palette.beadSize.${palette.id}`)}</span>
-        </p>
-        <input
-          className="editor-sheet-search"
-          type="search"
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-          placeholder={t('palette.search')}
-          aria-label={t('palette.search')}
-        />
-        <div className="editor-palette-grid">
-          {colors.map(c => {
-            const count = counts.get(c.id) || 0
-            return (
-              <button
-                key={c.id}
-                type="button"
-                className={`editor-palette-swatch${selectedColor === c.hex ? ' active' : ''}`}
-                title={`${c.id} ${nameOf(c)}${count ? ` · ${count}` : ''}`}
-                aria-label={`${c.id} ${nameOf(c)}`}
-                onClick={() => {
-                  onSelect(c.hex)
-                  onClose()
-                }}
-              >
-                <span className="editor-palette-color" style={{ background: c.hex }} />
-                <span className="editor-palette-code">{c.id}</span>
-                {nameOf(c) !== c.id && <span className="editor-palette-name">{nameOf(c)}</span>}
-                {count > 0 && <span className="editor-palette-count">{count}</span>}
-              </button>
-            )
-          })}
-          {colors.length === 0 && <p className="editor-palette-empty">{t('palette.noMatch')}</p>}
-        </div>
+  return (
+    <EditorSheet onClose={onClose} label={t('palette.title')}>
+      <div className="editor-sheet-head">
+        <h2>
+          {t('palette.title')}
+          <span className="editor-sheet-sub">{palette.colors.length}</span>
+        </h2>
+        <button type="button" className="editor-sheet-close" onClick={onClose} aria-label={t('common.close')}>
+          <X size={16} />
+        </button>
       </div>
-    </div>,
-    document.body
+      {/* 品牌与颗粒规格:拿到图纸第一件事是确认「这是哪个牌子的色号体系 */}
+      <p className="editor-palette-brand">
+        {t(`palette.brand.${palette.id}`)}
+        <span className="editor-palette-brand-sub">· {t(`palette.beadSize.${palette.id}`)}</span>
+      </p>
+      <input
+        className="editor-sheet-search"
+        type="search"
+        value={query}
+        onChange={e => setQuery(e.target.value)}
+        placeholder={t('palette.search')}
+        aria-label={t('palette.search')}
+      />
+      <div className="editor-palette-grid">
+        {colors.map(c => {
+          const count = counts.get(c.id) || 0
+          return (
+            <button
+              key={c.id}
+              type="button"
+              className={`editor-palette-swatch${selectedColor === c.hex ? ' active' : ''}`}
+              title={`${c.id} ${nameOf(c)}${count ? ` · ${count}` : ''}`}
+              aria-label={`${c.id} ${nameOf(c)}`}
+              onClick={() => {
+                onSelect(c.hex)
+                onClose()
+              }}
+            >
+              <span className="editor-palette-color" style={{ background: c.hex }} />
+              <span className="editor-palette-code">{c.id}</span>
+              {nameOf(c) !== c.id && <span className="editor-palette-name">{nameOf(c)}</span>}
+              {count > 0 && <span className="editor-palette-count">{count}</span>}
+            </button>
+          )
+        })}
+        {colors.length === 0 && <p className="editor-palette-empty">{t('palette.noMatch')}</p>}
+      </div>
+    </EditorSheet>
   )
 }
 
@@ -182,44 +169,30 @@ function PalettePanel({ palette, colorStats, selectedColor, onSelect, onClose })
  */
 function FinishPanel({ dirty, onClose, onSaveAndExit, onSave, onExport, onExit }) {
   const { t } = useTranslation()
-  return createPortal(
-    /* 遮罩点击不关闭:完成/离开必须显式选择 */
-    <div className="editor-sheet-overlay">
-      <div
-        className="editor-sheet editor-finish-sheet"
-        role="dialog"
-        aria-label={t('editor.finishTitle')}
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="editor-sheet-head">
-          <h2>{t('editor.finishTitle')}</h2>
-          <button
-            type="button"
-            className="editor-sheet-close"
-            onClick={onClose}
-            aria-label={t('common.close')}
-          >
-            <X size={16} />
-          </button>
-        </div>
-        {dirty && <p className="editor-finish-hint">{t('editor.finishDirty')}</p>}
-        <div className="editor-finish-actions">
-          <button type="button" className="editor-finish-primary" onClick={onSaveAndExit}>
-            {t('editor.saveAndExit')}
-          </button>
-          <button type="button" className="editor-finish-btn" onClick={onSave}>
-            {t('common.save')}
-          </button>
-          <button type="button" className="editor-finish-btn" onClick={onExport}>
-            {t('editor.export')}
-          </button>
-          <button type="button" className="editor-finish-btn ghost" onClick={onExit}>
-            {t('editor.exitEditor')}
-          </button>
-        </div>
+  return (
+    <EditorSheet onClose={onClose} label={t('editor.finishTitle')} className="editor-finish-sheet">
+      <div className="editor-sheet-head">
+        <h2>{t('editor.finishTitle')}</h2>
+        <button type="button" className="editor-sheet-close" onClick={onClose} aria-label={t('common.close')}>
+          <X size={16} />
+        </button>
       </div>
-    </div>,
-    document.body
+      {dirty && <p className="editor-finish-hint">{t('editor.finishDirty')}</p>}
+      <div className="editor-finish-actions">
+        <button type="button" className="editor-finish-primary" onClick={onSaveAndExit}>
+          {t('editor.saveAndExit')}
+        </button>
+        <button type="button" className="editor-finish-btn" onClick={onSave}>
+          {t('common.save')}
+        </button>
+        <button type="button" className="editor-finish-btn" onClick={onExport}>
+          {t('editor.export')}
+        </button>
+        <button type="button" className="editor-finish-btn ghost" onClick={onExit}>
+          {t('editor.exitEditor')}
+        </button>
+      </div>
+    </EditorSheet>
   )
 }
 
@@ -756,54 +729,53 @@ export default function EditorPage({
           document.body
         )}
 
-      {pending &&
-        pendingView &&
-        createPortal(
-          <div className="editor-sheet-overlay">
-            <div className="editor-sheet editor-confirm-sheet" role="dialog" aria-label={pendingView.title}>
-              <div className="editor-sheet-head">
-                <h2>{pendingView.title}</h2>
-                <button
-                  type="button"
-                  className="editor-sheet-close"
-                  onClick={() => setPending(null)}
-                  aria-label={t('common.close')}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-              <p className="editor-confirm-desc">{pendingView.desc}</p>
-              {pendingView.after && (
-                <div className="editor-confirm-preview">
-                  <figure>
-                    <EditorPreview data={pendingView.before} label={t('editor.previewBefore')} />
-                    <figcaption>{t('editor.previewBefore')}</figcaption>
-                  </figure>
-                  <span className="editor-confirm-arrow" aria-hidden="true">
-                    →
-                  </span>
-                  <figure>
-                    <EditorPreview data={pendingView.after} label={t('editor.previewAfter')} />
-                    <figcaption>{t('editor.previewAfter')}</figcaption>
-                  </figure>
-                </div>
-              )}
-              <div className="editor-finish-actions">
-                <button type="button" className="editor-finish-btn" onClick={() => setPending(null)}>
-                  {t('common.cancel')}
-                </button>
-                <button
-                  type="button"
-                  className={`editor-finish-primary${pendingView.danger ? ' danger' : ''}`}
-                  onClick={pendingView.run}
-                >
-                  {pendingView.confirmLabel}
-                </button>
-              </div>
+      {pending && pendingView && (
+        <EditorSheet
+          onClose={() => setPending(null)}
+          label={pendingView.title}
+          className="editor-confirm-sheet"
+        >
+          <div className="editor-sheet-head">
+            <h2>{pendingView.title}</h2>
+            <button
+              type="button"
+              className="editor-sheet-close"
+              onClick={() => setPending(null)}
+              aria-label={t('common.close')}
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <p className="editor-confirm-desc">{pendingView.desc}</p>
+          {pendingView.after && (
+            <div className="editor-confirm-preview">
+              <figure>
+                <EditorPreview data={pendingView.before} label={t('editor.previewBefore')} />
+                <figcaption>{t('editor.previewBefore')}</figcaption>
+              </figure>
+              <span className="editor-confirm-arrow" aria-hidden="true">
+                →
+              </span>
+              <figure>
+                <EditorPreview data={pendingView.after} label={t('editor.previewAfter')} />
+                <figcaption>{t('editor.previewAfter')}</figcaption>
+              </figure>
             </div>
-          </div>,
-          document.body
-        )}
+          )}
+          <div className="editor-finish-actions">
+            <button type="button" className="editor-finish-btn" onClick={() => setPending(null)}>
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              className={`editor-finish-primary${pendingView.danger ? ' danger' : ''}`}
+              onClick={pendingView.run}
+            >
+              {pendingView.confirmLabel}
+            </button>
+          </div>
+        </EditorSheet>
+      )}
 
       {cleanupOpen && (
         <EditorCleanupPanel
