@@ -438,15 +438,24 @@ describe('Q 版 Worker 取消协议', () => {
     const worker = await loadWorker()
     quantize(worker, longJob('old'))
     quantize(worker, { ...longJob('new'), gridWidth: 21, gridHeight: 16, imageData: fixtureImage() })
-    await settled(worker)
+    // 两条终态消息由两个独立任务各自发出,先后顺序不受协议保证(旧任务可能正在
+    // 时间片之间等待,macrotask 调度一变新任务就先完成)。等到两条都到齐再按
+    // 集合断言「谁是什么」——只锁定语义,不锁调度顺序。
+    const terminalMessages = () =>
+      worker.postMessage.mock.calls
+        .map(([message]) => message)
+        .filter(message => TERMINAL_TYPES.has(message.type))
+    const deadline = Date.now() + 30_000
+    while (terminalMessages().length < 2) {
+      if (Date.now() > deadline) throw new Error('两条终态消息没有在时限内到齐')
+      await tick()
+    }
     for (let i = 0; i < 8; i += 1) await tick()
-    const terminalMessages = worker.postMessage.mock.calls
-      .map(([message]) => message)
-      .filter(message => TERMINAL_TYPES.has(message.type))
-    expect(terminalMessages.map(message => [message.type, message.requestId])).toEqual([
-      ['CANCELLED', 'old'],
-      ['COMPLETE', 'new'],
-    ])
+    expect(
+      terminalMessages()
+        .map(message => `${message.type}:${message.requestId}`)
+        .sort()
+    ).toEqual(['CANCELLED:old', 'COMPLETE:new'])
   })
 
   it('photo 任务保持同步处理，不受 CANCEL 协议影响', async () => {
