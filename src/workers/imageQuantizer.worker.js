@@ -1756,8 +1756,6 @@ self.onmessage = event => {
       // 向后兼容旧调用：未提供 qualityMode 时保持 high/fast 的原有行为。
       const safeMaxColors = Math.max(1, Math.min(maxColors || 1, paletteColors.length))
 
-      self.postMessage({ type: 'PROGRESS', progress: 5 })
-
       // 处理调色板格式 — 统一为 { id, name, hex, rgb: { r, g, b } }
       const palette = paletteColors.map(c => {
         const r = c.rgb?.r ?? parseInt((c.hex || '#000').slice(1, 3), 16)
@@ -1795,6 +1793,10 @@ self.onmessage = event => {
         )
         return
       }
+      // photo 路径保持原有的同步流程与进度序列。
+      // 这条进度**不能**在 Q 版分支之前发:它不带任务身份,而 Q 版任务的每条消息
+      // 都带 requestId,主线程会把它当成错配消息并中止整个任务。
+      self.postMessage({ type: 'PROGRESS', progress: 5 })
       // 图片两维都不大于网格时不能直接 1:1 映射(会越界读 undefined → NaN),
       // 必须走边缘感知分支(内含放大)。canDirectMap 为 true 时走原逻辑。
       const canDirectMap = hiResW >= outW && hiResH >= outH

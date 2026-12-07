@@ -204,6 +204,31 @@ describe('Q 版 Worker 协议', () => {
     expect(outputs.size).toBe(5)
   })
 
+  it('Q 版任务的每条进度消息都带任务身份,photo 的进度保持原样', async () => {
+    // 回归:Worker 曾在分支之前无条件发一条不带 requestId 的 5% 进度。Q 版任务
+    // 的每条消息都参与身份核对,主线程会把那条进度当成错配消息并中止整个任务 ——
+    // 只有真实浏览器 + 真 Worker 才会暴露(单测里的假 Worker 不会主动发消息)。
+    const chibiCalls = await runQuantizer({
+      renderMode: 'chibi',
+      pixelStyle: 'chibi',
+      requestId: 'iq-1',
+      generationRevision: 3,
+      sourceRevision: 7,
+    })
+    const chibiProgress = chibiCalls
+      .map(([message]) => message)
+      .filter(message => message.type === 'PROGRESS')
+    expect(chibiProgress.length).toBeGreaterThan(0)
+    for (const message of chibiProgress) expect(message.requestId).toBe('iq-1')
+    expect(complete(chibiCalls)).toMatchObject({ renderMode: 'chibi' })
+
+    const photoCalls = await runQuantizer({ renderMode: 'photo' })
+    for (const [message] of photoCalls) {
+      if (message.type === 'PROGRESS') expect('requestId' in message).toBe(false)
+    }
+    expect(complete(photoCalls)).toMatchObject({ renderMode: 'photo' })
+  })
+
   it('未知风格安全回退；小于网格的源图仍可生成并受限色约束', async () => {
     const imageData = { width: 1, height: 1, data: new Uint8ClampedArray([255, 0, 0, 255]).buffer }
     const options = { renderMode: 'chibi', imageData, maxColors: 1 }
