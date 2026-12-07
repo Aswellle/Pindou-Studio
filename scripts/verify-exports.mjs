@@ -6,9 +6,9 @@
  *   2. `verify-v2-png.mjs` — PatternDocument + RasterRenderer 的 14 条像素断言;
  *   3. `verify-ironing.mjs` — 高级熨烫效果的像素断言。
  *
- * 依赖 @napi-rs/canvas(devDependency,随 npm ci 安装)。后两条要经 vite-node 运行,
- * 它不在 package.json 里,按需 `npm i --no-save vite-node`。任一依赖缺失时给出
- * 安装命令并以退出码 1 结束 —— 门禁不因“工具没装”被当成通过。
+ * 依赖 @napi-rs/canvas 与 vite-node(均为 devDependency,随 npm ci 安装)。任一依赖
+ * 缺失时给出安装命令并以退出码 1 结束 —— 门禁不因“工具没装”被当成通过。
+ * CI 的 export-quality job 直接运行 `npm run verify:exports`。
  *
  * 用法:
  *   node scripts/verify-exports.mjs [图片路径] [宽] [高] [maxColors]
@@ -117,7 +117,7 @@ function main() {
 
   const viteNode = findViteNode()
   if (!viteNode) {
-    console.error('缺少 vite-node。请先运行: npm i --no-save vite-node')
+    console.error('缺少 vite-node。请先运行: npm ci')
     process.exit(1)
   }
   run('V2 PatternDocument 像素断言', process.execPath, [
