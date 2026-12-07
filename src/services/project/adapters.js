@@ -129,8 +129,10 @@ export function canvasToLegacyWork({
     savedAt: savedAt || new Date().toISOString(),
     // 来源元数据(可选):不参与尺寸/渲染,原样保留以便「保存 → 重开 → 再保存」不丢来源。
     // sourceKind 必须是白名单值,否则丢弃(存储层是外部输入,不能污染模型)。
+    // legacy-work 只是读取时补的默认值,不是真实来源,不能写回存储:
+    // works 表的来源约束不接受它,写进去会被拒绝并静默降级成无来源。
     ...(sourceTemplateId !== null && sourceTemplateId !== undefined ? { sourceTemplateId } : {}),
-    ...(SOURCE_KINDS.includes(sourceKind) ? { sourceKind } : {}),
+    ...(SOURCE_KINDS.includes(sourceKind) && sourceKind !== 'legacy-work' ? { sourceKind } : {}),
     // 生成记录(可选):随作品落盘,重新打开后仍能说明这张图纸是怎么生成的。
     ...(record ? { generation: record } : {}),
   }

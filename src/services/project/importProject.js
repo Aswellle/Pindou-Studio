@@ -248,7 +248,8 @@ export function projectToImportWork(project, options = {}) {
     savedAt: options.savedAt || project.updatedAt || project.createdAt || new Date().toISOString(),
     // 导入来源:随作品一起持久化,重新打开时仍能区分「导入 / 图库复制 / 手绘」。
     // 只接受白名单值 —— 文件内容不可信,不能让任意字符串进存储层。
-    sourceKind: SOURCE_KINDS.includes(kind) ? kind : 'native-file',
+    // legacy-work 是读取时补的默认值,不是真实来源,写回数据库会被约束拒绝。
+    sourceKind: SOURCE_KINDS.includes(kind) && kind !== 'legacy-work' ? kind : 'native-file',
     // 生成记录已在 normalizeProject 里逐字段校验过,形状对不上时为 null、不写出。
     ...(project.source?.generation ? { generation: project.source.generation } : {}),
   }
