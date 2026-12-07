@@ -226,28 +226,28 @@ describe('像素引擎 Golden 样例', () => {
       {
         "chibi": {
           "blankCells": 0,
-          "colors": 24,
-          "hash": "f3148758e843f1cc50df6b0fc9c25361115adbc347f80830512fd90ca6263d57",
+          "colors": 11,
+          "hash": "07a89cd4e3a0b344e5e5c5bf5e98d2ad3c6774c0622e7d4765ccefd7edaced9d",
         },
         "polished": {
           "blankCells": 0,
-          "colors": 32,
-          "hash": "e9029c4d46a2aedb334ed459a4075125fef61c5a2334e2410539c377d5928cfc",
+          "colors": 21,
+          "hash": "33a2ada398d04edc148dd968c6195b853479c72eeb2086007103b47d4d2fd4a5",
         },
         "retro": {
           "blankCells": 0,
-          "colors": 16,
-          "hash": "b0dadd439353d2a1023b7a9211268f975d4b0cc95be0d99b2cbf0554b8518016",
+          "colors": 13,
+          "hash": "b53fe8493a0d8b73c498383c0d355d912ac1ba400cb637a6b36ef39cefdbd0bd",
         },
         "sprite": {
           "blankCells": 0,
-          "colors": 18,
-          "hash": "6a71910c736ae0ed461a5cfac9a90fa4403d9b97ed80a051b14862f703303aad",
+          "colors": 11,
+          "hash": "40ed99e541353d35a52fa12cad52afcb5a059cba9abee737d9fb78ebaa1642b0",
         },
         "stardew": {
           "blankCells": 0,
-          "colors": 28,
-          "hash": "7d02edefbc38cb2f4483d8c668b560b129b657b6fb9a6736caa9a22a6cd9b7e3",
+          "colors": 19,
+          "hash": "e7a8326da5e330263568319df48ccb30b0941141d189af094f7b13c4494bd40f",
         },
       }
     `)

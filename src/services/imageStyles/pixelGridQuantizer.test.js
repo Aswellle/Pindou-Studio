@@ -78,6 +78,26 @@ describe('品牌色卡子集选择', () => {
     expect(first.colors.map(color => color.id).sort()).toEqual(['B', 'R'])
   })
 
+  it('目标不再下降时停止加色,不把 maxColors 填满', () => {
+    // 四格完全同色:选到最近色后,再加任何颜色都不会降低目标,子集应停在 1 色。
+    const features = fakeFeatures({
+      width: 2,
+      height: 2,
+      coverage: [1, 1, 1, 1],
+      meanOklab: [0.5, 0, 0, 0.5, 0, 0, 0.5, 0, 0, 0.5, 0, 0],
+    })
+    const subset = selectBeadPaletteSubset(features, PALETTE, 4)
+    expect(subset.indices).toHaveLength(1)
+    // 正常多色输入仍然用得上上限内的颜色。
+    const varied = fakeFeatures({
+      width: 2,
+      height: 2,
+      coverage: [1, 1, 1, 1],
+      meanOklab: [0.2, 0, 0, 0.8, 0, 0, 0.2, 0.2, 0, 0.8, -0.2, 0],
+    })
+    expect(selectBeadPaletteSubset(varied, PALETTE, 4).indices.length).toBeGreaterThan(1)
+  })
+
   it('纯色图用 1 色时选中对应品牌色', () => {
     const features = extractGridFeatures(
       image(4, 4, () => [255, 0, 0, 255]),

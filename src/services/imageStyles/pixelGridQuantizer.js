@@ -98,6 +98,10 @@ export function* paletteSubsetSteps(features, paletteColors, maxColors, options 
   const selected = []
   const chosen = new Uint8Array(paletteCount)
   const best = new Float32Array(m).fill(Infinity)
+  // 贪心每步只接受「严格降低目标」的新色:目标是上限内的收益,不是必须用满
+  // maxColors 的配额。纯色 / 低复杂度图选到第一色后目标不再下降,直接停止,
+  // 不再靠 tie-break 把剩余槽位填满。
+  let previousObjective = Infinity
   for (let step = 0; step < budget; step += 1) {
     let bestIndex = -1
     let bestObjective = Infinity
@@ -118,6 +122,11 @@ export function* paletteSubsetSteps(features, paletteColors, maxColors, options 
       }
     }
     if (bestIndex < 0) break
+    // 第一色从 Infinity 起步,必然接受;之后没有可测收益(相对容差)就收手。
+    if (step > 0 && !(bestObjective < previousObjective - Math.max(1e-12, previousObjective * 1e-9))) {
+      break
+    }
+    previousObjective = bestObjective
     chosen[bestIndex] = 1
     selected.push(bestIndex)
     for (let i = 0; i < m; i += 1) {
