@@ -793,7 +793,12 @@ export function* statisticSteps(labels, paletteColors, features, costs) {
   for (let p = 0; p < paletteCount; p += 1) {
     if (usage[p] > 0) colorUsage.push({ colorId: paletteColors[p].id, count: usage[p] })
   }
-  colorUsage.sort((left, right) => right.count - left.count || left.colorId.localeCompare(right.colorId))
+  // tie-break 用码位比较而不是 localeCompare:统计排序不能随运行环境的
+  // 语言/ICU 数据漂移,否则同一输入的输出摘要会在不同机器上不同。
+  colorUsage.sort(
+    (left, right) =>
+      right.count - left.count || (left.colorId < right.colorId ? -1 : left.colorId > right.colorId ? 1 : 0)
+  )
   return {
     usedColorCount: colorUsage.length,
     colorUsage,

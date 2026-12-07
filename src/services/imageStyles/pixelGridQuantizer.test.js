@@ -369,4 +369,23 @@ describe('最终统计', () => {
     ])
     expect(stats.meanColorErrorOklab).toBeCloseTo(0.1, 4)
   })
+
+  it('用量相同时按色号码位排序,不依赖运行环境的 locale', () => {
+    const features = fakeFeatures({
+      width: 2,
+      height: 1,
+      coverage: [1, 1],
+      meanOklab: [0.5, 0, 0, 0.5, 0, 0],
+    })
+    const palette = [
+      { id: 'b', hex: '#000000' },
+      { id: 'A', hex: '#FFFFFF' },
+    ]
+    const labels = Uint16Array.from([0, 1])
+    const costs = Float32Array.from([0, 0.01, 0.01, 0])
+    expect(computeStatistics(labels, palette, features, costs).colorUsage).toEqual([
+      { colorId: 'A', count: 1 },
+      { colorId: 'b', count: 1 },
+    ])
+  })
 })
