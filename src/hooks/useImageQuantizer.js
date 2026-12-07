@@ -108,7 +108,9 @@ export function useImageQuantizer() {
       const outH = gridHeight || gridSize
       const palette = getPalette(paletteId)
       // 指纹必须与 Worker 内部用同一组字段计算;maxColors 先按色卡容量收敛,
-      // 否则调用方传入超量色数时两边会得到不同结果。
+      // 否则调用方传入超量色数时两边会得到不同结果。seed 同理:Worker 用
+      // randomSeed 参与指纹,这里漏传会让非 0 seed 的结果被判成过期。
+      const seed = Number.isFinite(randomSeed) ? randomSeed : 0
       const settingsFingerprint = preset
         ? pixelStyleFingerprintForSettings({
             styleId: preset.id,
@@ -120,6 +122,7 @@ export function useImageQuantizer() {
             contrast: Number.isFinite(contrast) ? contrast : 0,
             removeBackground,
             backgroundTolerance,
+            seed,
           })
         : null
 

@@ -269,6 +269,16 @@ describe('Q 版任务的协作式取消', () => {
     expect(hook.result.current.result).toBeNull()
   })
 
+  it('非 0 randomSeed 进入指纹,结果不会因为 seed 被判为错配', async () => {
+    const hook = renderHook(() => useImageQuantizer())
+    const pending = start(hook, { renderMode: 'chibi', pixelStyle: 'chibi', randomSeed: 424242 })
+    const worker = await decode()
+    const payload = worker.postMessage.mock.calls[0][0].payload
+    expect(payload.settingsFingerprint).toContain('"seed":424242')
+    complete(worker, { renderMode: 'chibi', pixelStyle: 'chibi' })
+    expect(await pending).toMatchObject({ pixelStyle: 'chibi' })
+  })
+
   it('正常完成仍然立即终止 Worker,不经过 CANCEL', async () => {
     const hook = renderHook(() => useImageQuantizer())
     const pending = start(hook, chibi)
