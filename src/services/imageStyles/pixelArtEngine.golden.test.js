@@ -72,6 +72,65 @@ const fairPortrait = image(96, 96, (x, y) => {
   return [240, 238, 234, 255]
 })
 
+// 多题材合成样例(全部由固定像素函数生成,无外部素材与授权问题):
+// 动物 / 标志文字 / 风景 / 静物 / 全身 Sprite,覆盖人像之外的主要使用场景。
+const animal = image(64, 64, (x, y) => {
+  if (y < 22 && (Math.abs(x - 20) <= (y - 6) / 2 || Math.abs(x - 44) <= (y - 6) / 2)) {
+    return [120, 88, 62, 255]
+  }
+  const dx = (x - 32) / 24
+  const dy = (y - 36) / 20
+  if (dx * dx + dy * dy <= 1) {
+    if ((x - 25) ** 2 + (y - 32) ** 2 <= 9 || (x - 39) ** 2 + (y - 32) ** 2 <= 9) {
+      return [40, 32, 28, 255]
+    }
+    if (Math.abs(x - 32) <= 2 && Math.abs(y - 42) <= 1) return [214, 120, 120, 255]
+    if ((y - 36) % 6 < 2) return [160, 120, 84, 255]
+    return [210, 168, 118, 255]
+  }
+  return [236, 232, 224, 255]
+})
+
+const logo = image(32, 32, (x, y) => {
+  if ((x - 16) ** 2 + (y - 16) ** 2 <= 100) {
+    if (x > 10 && x < 22 && y > 15 && y < 19) return [255, 255, 255, 255]
+    return [210, 60, 48, 255]
+  }
+  if (x >= 6 && x < 10 && y >= 22 && y < 26) return [40, 80, 160, 255]
+  return [248, 246, 242, 255]
+})
+
+const landscape = image(64, 48, (x, y) => {
+  if (y < 26) {
+    if ((x - 46) ** 2 + (y - 10) ** 2 <= 16) return [250, 214, 120, 255]
+    return [120 + y * 3, 170 + y * 2, 225 - y, 255]
+  }
+  if (y < 34) return [80 + (x % 8) * 6, 130 + (y % 6) * 4, 70, 255]
+  return [60 + (x % 6) * 4, 110 + (y % 5) * 3, 160 - (x % 7) * 3, 255]
+})
+
+const stillLife = image(48, 48, (x, y) => {
+  if (y >= 34) return [150 + (y % 4) * 6, 104 + (x % 5) * 3, 72, 255]
+  const dx = (x - 22) / 10
+  const dy = (y - 24) / 10
+  if (dx * dx + dy * dy <= 1) {
+    if (x > 24 && y < 20) return [90, 150, 70, 255]
+    return [200 - (y - 18) * 3, 60 + (x - 14) * 3, 56, 255]
+  }
+  if (y > 32) return [120, 90, 60, 255]
+  return [238, 232, 220, 255]
+})
+
+const fullBodySprite = image(12, 24, (x, y) => {
+  const head = (x - 6) ** 2 + (y - 5) ** 2 <= 6
+  const body = y >= 10 && y < 17 && x >= 3 && x < 9
+  const legs = y >= 17 && y < 23 && (x === 4 || x === 5 || x === 7 || x === 8)
+  if (head) return [230, 190, 150, 255]
+  if (body) return [70, 100, 180, 255]
+  if (legs) return [50, 50, 60, 255]
+  return [0, 0, 0, 0]
+})
+
 function run(styleId, source, width, height, overrides = {}) {
   const preset = getPixelStylePreset(styleId)
   const settings = normalizePixelStyleSettings(styleId, overrides)
@@ -251,5 +310,31 @@ describe('像素引擎 Golden 样例', () => {
         },
       }
     `)
+  })
+
+  it('多题材合成样例:五风格都产出合法、可区分的矩阵', () => {
+    const cases = [
+      ['animal', animal, 29, 29, 3],
+      ['logo', logo, 29, 29, 2],
+      ['landscape', landscape, 29, 21, 3],
+      ['stillLife', stillLife, 29, 29, 3],
+      ['fullBodySprite', fullBodySprite, 12, 24, 3],
+    ]
+    const paletteIds = new Set(PERLER_PALETTE.colors.map(color => color.id))
+    for (const [name, source, gridWidth, gridHeight, minVariants] of cases) {
+      const digests = new Set()
+      for (const styleId of PIXEL_STYLE_IDS) {
+        const first = run(styleId, source, gridWidth, gridHeight)
+        const second = run(styleId, source, gridWidth, gridHeight)
+        expect(digest(first), `${name}/${styleId} 应可复现`).toBe(digest(second))
+        expect(first.labels.length).toBe(gridWidth * gridHeight)
+        for (const color of first.colors) expect(paletteIds.has(color.id)).toBe(true)
+        expect(Number.isFinite(first.statistics.meanColorErrorOklab)).toBe(true)
+        expect(first.statistics.blankCellCount).toBeLessThanOrEqual(gridWidth * gridHeight)
+        digests.add(digest(first))
+      }
+      // 平涂标志只有少量色块,风格差异天然小;其余题材至少三种矩阵。
+      expect(digests.size, `${name}: 五风格区分度不足`).toBeGreaterThanOrEqual(minVariants)
+    }
   })
 })
