@@ -69,6 +69,34 @@ describe('createGenerationRecord', () => {
     expect(JSON.stringify(record).length).toBeLessThan(600)
   })
 
+  it('CIEDE2000 指标可选:有则保存,缺失或非法不影响记录读取', () => {
+    const withDelta = {
+      ...result,
+      statistics: {
+        ...result.statistics,
+        meanColorErrorDeltaE00: 3.2,
+        percentile95ColorErrorDeltaE00: 7.4,
+      },
+    }
+    const record = createGenerationRecord(withDelta, settings)
+    expect(record.statistics).toMatchObject({
+      meanColorErrorDeltaE00: 3.2,
+      percentile95ColorErrorDeltaE00: 7.4,
+    })
+    expect(normalizeGenerationRecord(JSON.parse(JSON.stringify(record)))).toEqual(record)
+    // 旧记录没有这两个字段同样合法。
+    const legacy = createGenerationRecord(result, settings)
+    expect(normalizeGenerationRecord(JSON.parse(JSON.stringify(legacy)))).toEqual(legacy)
+    // 可选字段非法时只丢这一项,必需统计仍在。
+    const dirty = normalizeGenerationRecord({
+      ...record,
+      statistics: { ...record.statistics, meanColorErrorDeltaE00: 'x' },
+    })
+    expect(dirty).not.toBeNull()
+    expect('meanColorErrorDeltaE00' in dirty.statistics).toBe(false)
+    expect(dirty.statistics.meanColorErrorOklab).toBe(0.0671)
+  })
+
   it('真实图像结果、缺少必要字段或统计不合法时不产出记录', () => {
     expect(createGenerationRecord({ ...result, renderMode: 'photo' }, settings)).toBeNull()
     expect(createGenerationRecord(null, settings)).toBeNull()

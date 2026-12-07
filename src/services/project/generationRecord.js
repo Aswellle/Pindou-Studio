@@ -25,6 +25,8 @@ const STATISTIC_FIELDS = Object.freeze([
   'meanColorErrorOklab',
   'percentile95ColorErrorOklab',
 ])
+/** 后加的 CIEDE2000 指标:旧结果没有它们,读取时允许缺失,存在则必须合法。 */
+const OPTIONAL_STATISTIC_FIELDS = Object.freeze(['meanColorErrorDeltaE00', 'percentile95ColorErrorDeltaE00'])
 const BACKGROUND_REASONS = Object.freeze([
   'no-border-samples',
   'transparent-border',
@@ -58,6 +60,11 @@ function pickStatistics(statistics) {
     const value = statistics[field]
     if (!Number.isFinite(value) || value < 0) return null
     picked[field] = value
+  }
+  // 可选指标:存在才保存,形状不合法时丢弃这一项而不是整条记录作废。
+  for (const field of OPTIONAL_STATISTIC_FIELDS) {
+    const value = statistics[field]
+    if (Number.isFinite(value) && value >= 0) picked[field] = value
   }
   return picked
 }

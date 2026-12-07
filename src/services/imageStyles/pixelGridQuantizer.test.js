@@ -368,6 +368,9 @@ describe('最终统计', () => {
       { colorId: 'G', count: 1 },
     ])
     expect(stats.meanColorErrorOklab).toBeCloseTo(0.1, 4)
+    // CIEDE2000 质量指标与 OKLab 距离口径不同,但都从最终矩阵重算且非负。
+    expect(stats.meanColorErrorDeltaE00).toBeGreaterThan(0)
+    expect(stats.percentile95ColorErrorDeltaE00).toBeGreaterThanOrEqual(stats.meanColorErrorDeltaE00)
   })
 
   it('用量相同时按色号码位排序,不依赖运行环境的 locale', () => {

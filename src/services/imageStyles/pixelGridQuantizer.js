@@ -11,7 +11,8 @@
  * 取消。两种驱动走同一段代码,让出位置不参与任何计算。
  */
 
-import { oklabDistanceSq, rgbToOklab } from './colorMath.js'
+import { oklabDistanceSq, oklabToRgb, rgbToOklab } from './colorMath.js'
+import { ciede2000, rgbToLab } from '../../utils/colorDiff.js'
 import { drainSteps } from './stepRunner.js'
 
 export const PIXEL_BLANK = 0xffff
@@ -734,10 +735,26 @@ export function computeStatistics(labels, paletteColors, features, costs) {
 
 export function* statisticSteps(labels, paletteColors, features, costs) {
   const paletteCount = paletteColors.length
-  const { width, height, cellCount } = features
+  const { width, height, cellCount, meanOklab } = features
   const usage = new Uint32Array(paletteCount)
+  // CIEDE2000 质量指标:OKLab 距离用于算法内部,不能直接当感知误差报告。
+  // 目标色先转回 sRGB 再进 Lab(沿用仓库已验证的 colorDiff 实现),色卡侧
+  // 每个颜色只转换一次;空白格不参与。
+  const paletteLabs = paletteColors.map(color => {
+    const rgb = color.rgb
+    if (rgb && Number.isFinite(rgb.r) && Number.isFinite(rgb.g) && Number.isFinite(rgb.b)) {
+      return rgbToLab(rgb.r, rgb.g, rgb.b)
+    }
+    const hex = String(color.hex || '#000000')
+    return rgbToLab(
+      parseInt(hex.slice(1, 3), 16) || 0,
+      parseInt(hex.slice(3, 5), 16) || 0,
+      parseInt(hex.slice(5, 7), 16) || 0
+    )
+  })
   let blankCells = 0
   const errors = new Float64Array(cellCount)
+  const deltaEErrors = new Float64Array(cellCount)
   let errorCount = 0
   for (let cell = 0; cell < cellCount; cell += 1) {
     if ((cell & CELL_CHUNK_MASK) === 0 && cell) yield
@@ -747,11 +764,18 @@ export function* statisticSteps(labels, paletteColors, features, costs) {
       continue
     }
     usage[label] += 1
-    if (paletteCount > 0) errors[errorCount++] = Math.sqrt(Math.max(0, costs[cell * paletteCount + label]))
+    if (paletteCount > 0) {
+      errors[errorCount] = Math.sqrt(Math.max(0, costs[cell * paletteCount + label]))
+      const [r, g, b] = oklabToRgb(meanOklab[cell * 3], meanOklab[cell * 3 + 1], meanOklab[cell * 3 + 2])
+      deltaEErrors[errorCount] = ciede2000(rgbToLab(r, g, b), paletteLabs[label])
+      errorCount += 1
+    }
   }
   // 只排序实际写入的部分;TypedArray 的 sort 即数值升序,均值按排序后的顺序累加。
   const sortedErrors = errors.subarray(0, errorCount)
   sortedErrors.sort()
+  const sortedDeltaE = deltaEErrors.subarray(0, errorCount)
+  sortedDeltaE.sort()
 
   const visited = new Uint8Array(cellCount)
   let totalComponents = 0
@@ -789,6 +813,10 @@ export function* statisticSteps(labels, paletteColors, features, costs) {
   for (let i = 0; i < errorCount; i += 1) mean += sortedErrors[i]
   mean = errorCount ? mean / errorCount : 0
   const p95 = errorCount ? sortedErrors[Math.min(errorCount - 1, Math.ceil(errorCount * 0.95) - 1)] : 0
+  let meanDeltaE = 0
+  for (let i = 0; i < errorCount; i += 1) meanDeltaE += sortedDeltaE[i]
+  meanDeltaE = errorCount ? meanDeltaE / errorCount : 0
+  const p95DeltaE = errorCount ? sortedDeltaE[Math.min(errorCount - 1, Math.ceil(errorCount * 0.95) - 1)] : 0
   const colorUsage = []
   for (let p = 0; p < paletteCount; p += 1) {
     if (usage[p] > 0) colorUsage.push({ colorId: paletteColors[p].id, count: usage[p] })
@@ -808,5 +836,7 @@ export function* statisticSteps(labels, paletteColors, features, costs) {
     totalComponents,
     meanColorErrorOklab: mean,
     percentile95ColorErrorOklab: p95,
+    meanColorErrorDeltaE00: meanDeltaE,
+    percentile95ColorErrorDeltaE00: p95DeltaE,
   }
 }

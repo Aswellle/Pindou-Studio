@@ -142,6 +142,8 @@ for (const name of files) {
         usedColors: statistics.usedColorCount,
         meanError: Number(statistics.meanColorErrorOklab.toFixed(4)),
         p95Error: Number(statistics.percentile95ColorErrorOklab.toFixed(4)),
+        meanDeltaE00: Number((statistics.meanColorErrorDeltaE00 ?? 0).toFixed(2)),
+        p95DeltaE00: Number((statistics.percentile95ColorErrorDeltaE00 ?? 0).toFixed(2)),
         singletons: statistics.singletonComponentCount,
         components: statistics.totalComponents,
         blankCells: statistics.blankCellCount,
@@ -208,7 +210,7 @@ for (const name of files) {
     }
     ctx.fillStyle = '#111111'
     ctx.fillText(
-      `${tile.label}   ${result.quantizedColors.length} 色 / 用 ${stats.usedColorCount}   ΔE ${stats.meanColorErrorOklab.toFixed(3)} / ${stats.percentile95ColorErrorOklab.toFixed(3)}   单格 ${stats.singletonComponentCount}   ${Math.round(tile.elapsed)} ms`,
+      `${tile.label}   ${result.quantizedColors.length} 色 / 用 ${stats.usedColorCount}   OKLab ${stats.meanColorErrorOklab.toFixed(3)}   ΔE00 ${(stats.meanColorErrorDeltaE00 ?? 0).toFixed(2)}/${(stats.percentile95ColorErrorDeltaE00 ?? 0).toFixed(2)}   单格 ${stats.singletonComponentCount}   ${Math.round(tile.elapsed)} ms`,
       x,
       y + COLUMN + 18
     )
@@ -221,11 +223,11 @@ for (const name of files) {
 await writeFile(join(outDir, `metrics-${longSide}-${paletteId}.json`), JSON.stringify(metrics, null, 2))
 const pad = (value, length) => String(value).padEnd(length)
 console.log(
-  `\n${pad('图片', 16)}${pad('风格', 9)}${pad('选中', 5)}${pad('使用', 5)}${pad('ΔE均', 8)}${pad('p95', 8)}${pad('单格', 5)}${pad('空白', 6)}ms`
+  `\n${pad('图片', 16)}${pad('风格', 9)}${pad('选中', 5)}${pad('使用', 5)}${pad('OKLab均', 9)}${pad('p95', 8)}${pad('ΔE00', 7)}${pad('单格', 5)}${pad('空白', 6)}ms`
 )
 for (const row of metrics) {
   console.log(
-    `${pad(row.file.slice(0, 14), 16)}${pad(row.style, 9)}${pad(row.selectedColors, 5)}${pad(row.usedColors, 5)}${pad(row.meanError.toFixed(4), 8)}${pad(row.p95Error.toFixed(4), 8)}${pad(row.singletons, 5)}${pad(row.blankCells, 6)}${row.elapsedMs}`
+    `${pad(row.file.slice(0, 14), 16)}${pad(row.style, 9)}${pad(row.selectedColors, 5)}${pad(row.usedColors, 5)}${pad(row.meanError.toFixed(4), 9)}${pad(row.p95Error.toFixed(4), 8)}${pad(row.meanDeltaE00.toFixed(2), 7)}${pad(row.singletons, 5)}${pad(row.blankCells, 6)}${row.elapsedMs}`
   )
 }
 if (failures) {
