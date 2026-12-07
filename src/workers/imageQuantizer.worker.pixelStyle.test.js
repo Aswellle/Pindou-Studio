@@ -354,7 +354,7 @@ describe('Q 版 Worker 协议', () => {
     expect(strict.settingsFingerprint).not.toBe(loose.settingsFingerprint)
   })
 
-  it('全透明图不分配颜色，非法缓冲走 ERROR', async () => {
+  it('全透明图不分配颜色，非法缓冲与非法色卡走 ERROR', async () => {
     const options = {
       renderMode: 'chibi',
       imageData: { width: 9, height: 9, data: new Uint8ClampedArray(324) },
@@ -362,7 +362,29 @@ describe('Q 版 Worker 协议', () => {
     const result = complete(await runQuantizer(options))
     expect(result).toMatchObject({ blankCells: 21 * 16, colorStats: {}, quantizedColors: [] })
     const invalid = await runQuantizer({ ...options, imageData: { ...options.imageData, width: 10 } })
-    expect(invalid.at(-1)[0].type).toBe('ERROR')
+    const errorMessage = invalid.at(-1)[0]
+    expect(errorMessage.type).toBe('ERROR')
+    // 消息边界不带堆栈;UI 只显示通用文案,堆栈留在 Worker 内部。
+    expect(errorMessage.error).not.toContain('\n')
+
+    // 既没有合法 HEX 也没有有限 RGB 的颜色:报错而不是静默变黑。
+    const badPalette = await runQuantizer({
+      ...options,
+      imageData: { width: 9, height: 9, data: new Uint8ClampedArray(324).fill(255) },
+      paletteColors: [{ id: 'P01', hex: 'not-a-color' }],
+    })
+    expect(badPalette.at(-1)[0]).toMatchObject({ type: 'ERROR' })
+    expect(badPalette.at(-1)[0].error).toMatch(/Invalid palette color/)
+    // 重复色号同样拒绝。
+    const duplicate = await runQuantizer({
+      ...options,
+      imageData: { width: 9, height: 9, data: new Uint8ClampedArray(324).fill(255) },
+      paletteColors: [
+        { id: 'P01', hex: '#FFFFFF', rgb: { r: 255, g: 255, b: 255 } },
+        { id: 'P01', hex: '#000000', rgb: { r: 0, g: 0, b: 0 } },
+      ],
+    })
+    expect(duplicate.at(-1)[0].error).toMatch(/Duplicate palette color id/)
   })
 })
 

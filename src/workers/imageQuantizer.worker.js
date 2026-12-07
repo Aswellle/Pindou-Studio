@@ -1706,11 +1706,9 @@ async function runPixelStyleJob(request, source, outW, outH, palette, activeQual
     if (job.cancelled || error instanceof JobCancelled) {
       self.postMessage({ type: 'CANCELLED', ...envelope })
     } else {
-      self.postMessage({
-        type: 'ERROR',
-        ...envelope,
-        error: `${error.message}\n${error.stack}`,
-      })
+      // 消息边界只发可读信息,不回传堆栈:UI 已经统一显示通用文案,
+      // 堆栈应当留在 Worker 自己的日志里,而不是穿过 postMessage。
+      self.postMessage({ type: 'ERROR', ...envelope, error: error.message })
     }
   } finally {
     if (currentPixelStyleJob === job) currentPixelStyleJob = null
@@ -1756,18 +1754,35 @@ self.onmessage = event => {
       // 向后兼容旧调用：未提供 qualityMode 时保持 high/fast 的原有行为。
       const safeMaxColors = Math.max(1, Math.min(maxColors || 1, paletteColors.length))
 
-      // 处理调色板格式 — 统一为 { id, name, hex, rgb: { r, g, b } }
-      const palette = paletteColors.map(c => {
-        const r = c.rgb?.r ?? parseInt((c.hex || '#000').slice(1, 3), 16)
-        const g = c.rgb?.g ?? parseInt((c.hex || '#000').slice(3, 5), 16)
-        const b = c.rgb?.b ?? parseInt((c.hex || '#000').slice(5, 7), 16)
+      // 处理调色板格式 — 统一为 { id, name, hex, rgb: { r, g, b } }。
+      // 色卡是跨线程输入,不能假设它一定合法:颜色既没有合法 HEX 也没有有限
+      // RGB 时,旧实现会静默得到 NaN 或退回 #000,输出全黑却没有任何错误。
+      const palette = paletteColors.map((c, index) => {
+        const hex = typeof c?.hex === 'string' ? c.hex.trim() : ''
+        const hasHex = /^#[0-9a-f]{6}$/i.test(hex)
+        const rgbValues = [c?.rgb?.r, c?.rgb?.g, c?.rgb?.b]
+        const hasRgb = rgbValues.every(value => Number.isFinite(value))
+        if (!hasHex && !hasRgb) throw new RangeError(`Invalid palette color at index ${index}`)
+        const r = hasRgb ? rgbValues[0] : parseInt(hex.slice(1, 3), 16)
+        const g = hasRgb ? rgbValues[1] : parseInt(hex.slice(3, 5), 16)
+        const b = hasRgb ? rgbValues[2] : parseInt(hex.slice(5, 7), 16)
         return {
-          id: c.id || c.hex, // 品牌色号优先（P18），回退到 hex
-          name: c.name || c.id || c.hex,
-          hex: c.hex || `#${[r, g, b].map(v => v.toString(16).padStart(2, '0').toUpperCase()).join('')}`,
+          id: c.id || hex, // 品牌色号优先（P18），回退到 hex
+          name: c.name || c.id || hex,
+          hex: hasHex
+            ? hex.toUpperCase()
+            : `#${[r, g, b]
+                .map(v => v.toString(16).padStart(2, '0'))
+                .join('')
+                .toUpperCase()}`,
           rgb: { r, g, b },
         }
       })
+      const paletteIds = new Set()
+      for (const color of palette) {
+        if (paletteIds.has(color.id)) throw new RangeError(`Duplicate palette color id: ${color.id}`)
+        paletteIds.add(color.id)
+      }
 
       // Phase 2: 支持 ArrayBuffer (Transferable) 和 Array 两种输入格式
       let hiResData
