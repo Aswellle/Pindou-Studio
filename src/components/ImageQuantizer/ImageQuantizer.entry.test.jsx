@@ -166,6 +166,9 @@ describe('ImageQuantizer · 生成和交接', () => {
     })
     // 照片量化没有生成记录:交接时显式为 null,App 不会给作品挂空字段
     expect(options.generation).toBeNull()
+    // 照片量化同样显示珠数与空白格:它们直接决定备料量和观感。
+    expect(screen.getByText('1 颗拼豆')).toBeTruthy()
+    expect(screen.getByText('840 个空白格')).toBeTruthy()
     expect(onClose).not.toHaveBeenCalled()
     fireEvent.click(apply())
     expect(onApply).toHaveBeenCalledWith(data, options)

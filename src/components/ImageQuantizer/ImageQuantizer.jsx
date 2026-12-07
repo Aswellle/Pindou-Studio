@@ -1100,12 +1100,9 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
                 <span>
                   {t('quantizer.colorsUsed')}: {resultColors.length}
                 </span>
-                {resultIsChibi && (
-                  <>
-                    <span>{t('quantizer.beadTotal', { count: totalBeads })}</span>
-                    <span>{t('quantizer.blankTotal', { count: blankCells })}</span>
-                  </>
-                )}
+                {/* 总珠数与空白格两种模式都显示:照片量化的空白格同样影响备料与观感。 */}
+                <span>{t('quantizer.beadTotal', { count: totalBeads })}</span>
+                <span>{t('quantizer.blankTotal', { count: blankCells })}</span>
                 {!resultIsChibi && ['ordered', 'floyd-steinberg'].includes(result.effectiveDithering) && (
                   <span className="dithering-badge">{t('quantizer.ditheringApplied')}</span>
                 )}
