@@ -199,6 +199,16 @@ describe('EditorPage · 生成记录', () => {
     expect(chip.getAttribute('title')).toContain('0.061')
   })
 
+  it('有生成记录时,完成面板给出可见的风格与指标摘要', () => {
+    renderEditor({ canvasGeneration: generation })
+    fireEvent.click(screen.getByRole('button', { name: /完成/ }))
+    const summary = document.querySelector('.editor-finish-sheet .editor-finish-generation')
+    expect(summary).toBeTruthy()
+    expect(summary.textContent).toContain('Q 版像素风格')
+    expect(summary.textContent).toContain('2')
+    expect(summary.textContent).toContain('0.061')
+  })
+
   it('没有记录时不渲染;未知风格不露出键名', () => {
     const { props, rerender } = renderEditor()
     expect(document.querySelector('.editor-generation-chip')).toBeNull()

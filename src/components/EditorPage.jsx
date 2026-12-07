@@ -167,8 +167,12 @@ function PalettePanel({ palette, colorStats, selectedColor, onSelect, onClose })
  * 而返回会落到空的上传页 —— 完成动作显式给出去向,并区分「保存并退出」
  * 与「只保存/只导出」。
  */
-function FinishPanel({ dirty, onClose, onSaveAndExit, onSave, onExport, onExit }) {
+function FinishPanel({ dirty, generation, onClose, onSaveAndExit, onSave, onExport, onExit }) {
   const { t } = useTranslation()
+  // 生成记录在窄屏头部被隐藏,完成面板补一次可见的溯源说明。
+  const generationStyle = generation
+    ? t(`quantizer.pixelStyles.${generation.styleId}.title`, { defaultValue: '' })
+    : ''
   return (
     <EditorSheet onClose={onClose} label={t('editor.finishTitle')} className="editor-finish-sheet">
       <div className="editor-sheet-head">
@@ -177,6 +181,15 @@ function FinishPanel({ dirty, onClose, onSaveAndExit, onSave, onExport, onExit }
           <X size={16} />
         </button>
       </div>
+      {generationStyle && (
+        <p className="editor-finish-generation">
+          {t('editor.generationSummary', {
+            style: generationStyle,
+            colors: generation.statistics?.usedColorCount ?? '—',
+            deltaE: Number(generation.statistics?.meanColorErrorOklab ?? 0).toFixed(3),
+          })}
+        </p>
+      )}
       {dirty && <p className="editor-finish-hint">{t('editor.finishDirty')}</p>}
       <div className="editor-finish-actions">
         <button type="button" className="editor-finish-primary" onClick={onSaveAndExit}>
@@ -799,6 +812,7 @@ export default function EditorPage({
       {finishOpen && (
         <FinishPanel
           dirty={canvasProps.saveState === 'dirty'}
+          generation={canvasGeneration}
           onClose={() => setFinishOpen(false)}
           onSaveAndExit={() => {
             setFinishOpen(false)
