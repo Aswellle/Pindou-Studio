@@ -186,7 +186,10 @@ function FinishPanel({ dirty, generation, onClose, onSaveAndExit, onSave, onExpo
           {t('editor.generationSummary', {
             style: generationStyle,
             colors: generation.statistics?.usedColorCount ?? '—',
-            deltaE: Number(generation.statistics?.meanColorErrorOklab ?? 0).toFixed(3),
+            // ΔE00 是仓库约定的感知质量指标;旧记录可能只有 OKLab 距离,降级展示。
+            deltaE: Number(
+              generation.statistics?.meanColorErrorDeltaE00 ?? generation.statistics?.meanColorErrorOklab ?? 0
+            ).toFixed(3),
           })}
         </p>
       )}
@@ -279,7 +282,11 @@ export default function EditorPage({
   const generationHint = canvasGeneration
     ? t('editor.generatedHint', {
         colors: canvasGeneration.statistics?.usedColorCount ?? '—',
-        deltaE: Number(canvasGeneration.statistics?.meanColorErrorOklab ?? 0).toFixed(3),
+        deltaE: Number(
+          canvasGeneration.statistics?.meanColorErrorDeltaE00 ??
+            canvasGeneration.statistics?.meanColorErrorOklab ??
+            0
+        ).toFixed(3),
       })
     : ''
 
