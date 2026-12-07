@@ -400,6 +400,9 @@ function* floydSteinbergDitherSteps(labels, features, paletteOklab, settings, al
   const error = new Float32Array(cellCount * 3)
   const strength = settings.ditherStrength
   const eta = settings.edgeProtection
+  // selective 与 Bayer 共用同一套纹理/边缘门控:平坦区与强边缘不扩散误差,
+  // 只有真正有层次的区域才吃到网点。full 策略下保持原行为。
+  const selective = settings.ditherPolicy !== 'full'
 
   const addError = (x, y, dx, dy, weight) => {
     const nx = x + dx
@@ -414,7 +417,9 @@ function* floydSteinbergDitherSteps(labels, features, paletteOklab, settings, al
     else if (dy < 0) boundary = edgeDown[ny * width + x]
     const gate = 1 - eta * boundary
     if (!(gate > 0)) return
-    const factor = weight * strength * gate
+    const selectiveGate = selective ? ditherGate(features, cell, settings) : 1
+    if (!(selectiveGate > 0)) return
+    const factor = weight * strength * gate * selectiveGate
     error[cell * 3] += currentError[0] * factor
     error[cell * 3 + 1] += currentError[1] * factor
     error[cell * 3 + 2] += currentError[2] * factor

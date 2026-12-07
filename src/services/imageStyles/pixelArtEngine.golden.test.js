@@ -232,7 +232,7 @@ describe('像素引擎 Golden 样例', () => {
         "polished": {
           "blankCells": 0,
           "colors": 21,
-          "hash": "33a2ada398d04edc148dd968c6195b853479c72eeb2086007103b47d4d2fd4a5",
+          "hash": "e01d94cb074d0d1d4485fea45651a5a9aa36c03ec05f172696c8b2d2686e0961",
         },
         "retro": {
           "blankCells": 0,

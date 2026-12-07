@@ -191,6 +191,36 @@ describe('抖动', () => {
     expect(Array.from(dithered)).toEqual(Array.from(labels))
   })
 
+  it('选择性误差扩散在平坦区域不产生抖点,full 仍会扩散', () => {
+    // 全部同色且方差为 0:门控后的 selective 不应把误差扩散成网点。
+    const features = fakeFeatures({
+      width: 4,
+      height: 4,
+      coverage: new Array(16).fill(1),
+      meanOklab: new Array(48).fill(0.5),
+      variance: new Array(16).fill(0),
+      edgeStrength: new Array(16).fill(0),
+    })
+    const costs = buildDataCosts(features, labs)
+    const labels = assignLabels(features, costs, 2)
+    const selective = normalizePixelStyleSettings('polished', {
+      ditherMode: 'floyd-steinberg',
+      ditherPolicy: 'selective',
+      ditherStrength: 1,
+      edgeProtection: 0,
+    })
+    const full = normalizePixelStyleSettings('polished', {
+      ditherMode: 'floyd-steinberg',
+      ditherPolicy: 'full',
+      ditherStrength: 1,
+      edgeProtection: 0,
+    })
+    const selectiveOut = applyStyleDithering(labels, features, labs, costs, selective)
+    expect(new Set(selectiveOut)).toEqual(new Set([labels[0]]))
+    const fullOut = applyStyleDithering(labels, features, labs, costs, full)
+    expect(fullOut.some(label => label !== labels[0])).toBe(true)
+  })
+
   it('误差扩散不进入透明格', () => {
     const features = fakeFeatures({
       width: 3,
