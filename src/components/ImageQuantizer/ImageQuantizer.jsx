@@ -1112,14 +1112,15 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
                   {t(emptyResult ? 'quantizer.emptyPattern' : 'quantizer.mostlyBlankPattern')}
                 </p>
               )}
-              {resultIsChibi &&
-                result.background &&
-                !result.background.accepted &&
-                result.background.reason === 'near-background-leftovers' && (
-                  <p className="quantizer-result-note" role="status">
-                    {t('quantizer.backgroundKeptHint')}
-                  </p>
-                )}
+              {resultIsChibi && result.background && !result.background.accepted && (
+                <p className="quantizer-result-note" role="status">
+                  {t(
+                    result.background.reason === 'near-background-leftovers'
+                      ? 'quantizer.backgroundKeptHint'
+                      : 'quantizer.backgroundNotSimpleHint'
+                  )}
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -1187,6 +1188,10 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
                   {t('quantizer.reset', '重新上传')}
                 </button>
               </div>
+              {/* 触屏没有 hover,title 形同虚设:把「进入编辑器能做什么」写成可见说明。 */}
+              {!prioritizeRegenerate && onEnterEditor && (
+                <p className="quantizer-editor-hint">{t('quantizer.enterEditorHint')}</p>
+              )}
             </div>
           )}
         </div>

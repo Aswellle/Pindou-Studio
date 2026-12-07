@@ -1159,6 +1159,16 @@
   display: none;
 }
 
+/* 进入编辑器的可见说明:独占一行,窄屏与按钮块同宽左对齐。 */
+.quantizer-editor-hint {
+  flex: 1 0 100%;
+  margin: 0;
+  text-align: right;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
 @media (min-width: 1200px) {
   .quantizer-style-list {
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1193,6 +1203,10 @@
   }
   .quantizer-result-actions .quantizer-more-actions {
     display: inline-flex;
+  }
+  .quantizer-editor-hint {
+    grid-column: 1 / -1;
+    text-align: left;
   }
   .quantizer-secondary-actions {
     display: none;

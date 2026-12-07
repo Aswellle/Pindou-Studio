@@ -169,6 +169,8 @@ describe('ImageQuantizer · 生成和交接', () => {
     // 照片量化同样显示珠数与空白格:它们直接决定备料量和观感。
     expect(screen.getByText('1 颗拼豆')).toBeTruthy()
     expect(screen.getByText('840 个空白格')).toBeTruthy()
+    // 进入编辑器的说明在触屏上也可见,不只挂在按钮 title 上。
+    expect(screen.getByText(/修整轮廓、清理杂色/)).toBeTruthy()
     expect(onClose).not.toHaveBeenCalled()
     fireEvent.click(apply())
     expect(onApply).toHaveBeenCalledWith(data, options)
@@ -261,6 +263,21 @@ describe('ImageQuantizer · 生成和交接', () => {
     }))
     await run('重新生成')
     expect(screen.getByText(/没有自动移除背景/)).toBeTruthy()
+
+    // 背景不是单一颜色时不能再说「颜色太接近」:给与原因相符的提示。
+    generate.mockImplementationOnce((_file, settings) => ({
+      ...resultFor(settings),
+      background: {
+        accepted: false,
+        reason: 'border-mixed',
+        removedCells: 0,
+        agreement: 0.5,
+        tolerance: 0.12,
+      },
+    }))
+    await run('重新生成')
+    expect(screen.getByText(/背景不是单一颜色/)).toBeTruthy()
+    expect(screen.queryByText(/没有自动移除背景/)).toBeNull()
   })
 
   it('取消时恢复原图；Worker 错误只显示可操作提示，不显示堆栈', async () => {
