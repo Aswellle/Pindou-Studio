@@ -344,13 +344,15 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
     gridHeight,
     maxColors: activeMaxColors,
     dithering: isChibi ? 'none' : dithering,
-    colorSpace,
+    // 色彩还原与质量只属于照片管线:Q 版引擎不消费这两项(指纹也不含),
+    // 归一化成固定值,避免改动了不起作用的控件把当前结果误判成过期。
+    colorSpace: isChibi ? 'lab' : colorSpace,
     brightness,
     contrast,
     removeBackground,
     // 背景容差:只在 Q 版且开启背景移除时由界面调节;photo 模式恒为默认值,不参与其结果。
     backgroundTolerance: isChibi ? backgroundTolerance : BACKGROUND_TOLERANCE_RANGE.default,
-    qualityMode,
+    qualityMode: isChibi ? 'fine' : qualityMode,
     imageMode: isChibi ? 'auto' : imageMode,
     renderMode,
     pixelStyle: isChibi ? pixelStyle : null,
@@ -540,8 +542,10 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
         highQuality: qualityMode !== 'standard',
       })
       if (uploadRef.current?.url === url) setGenerated({ settings: currentSettings, result: nextResult })
-    } catch {
-      // Hook 持有错误状态；主动取消不显示错误。
+    } catch (error) {
+      // Hook 持有错误状态；主动取消不显示错误,其余失败留一条排查线索,
+      // 否则指纹/revision 核对失败这类线上问题无迹可查。
+      if (error?.message !== 'CANCELLED') console.warn('Quantization failed:', error)
     }
   }
 
@@ -895,37 +899,37 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
                   </select>
                   <span className="setting-hint">{t('quantizer.algorithmHint')}</span>
                 </div>
+
+                <div className="setting-item">
+                  <label htmlFor="quantizer-color-space">{t('quantizer.colorMatching')}</label>
+                  <select
+                    id="quantizer-color-space"
+                    value={colorSpace}
+                    onChange={e => setColorSpace(e.target.value)}
+                    disabled={isProcessing}
+                  >
+                    <option value="lab">{t('quantizer.colorSpaces.lab')}</option>
+                    <option value="oklab">{t('quantizer.colorSpaces.oklab')}</option>
+                  </select>
+                  <span className="setting-hint">{t('quantizer.colorMatchingHint')}</span>
+                </div>
+
+                <div className="setting-item">
+                  <label htmlFor="quantizer-quality">{t('quantizer.quality')}</label>
+                  <select
+                    id="quantizer-quality"
+                    value={qualityMode}
+                    onChange={e => setQualityMode(e.target.value)}
+                    disabled={isProcessing}
+                  >
+                    <option value="standard">{t('quantizer.qualityModes.standard')}</option>
+                    <option value="fine">{t('quantizer.qualityModes.fine')}</option>
+                    <option value="master">{t('quantizer.qualityModes.master')}</option>
+                  </select>
+                  <span className="setting-hint">{t('quantizer.qualityHint')}</span>
+                </div>
               </>
             )}
-
-            <div className="setting-item">
-              <label htmlFor="quantizer-color-space">{t('quantizer.colorMatching')}</label>
-              <select
-                id="quantizer-color-space"
-                value={colorSpace}
-                onChange={e => setColorSpace(e.target.value)}
-                disabled={isProcessing}
-              >
-                <option value="lab">{t('quantizer.colorSpaces.lab')}</option>
-                <option value="oklab">{t('quantizer.colorSpaces.oklab')}</option>
-              </select>
-              <span className="setting-hint">{t('quantizer.colorMatchingHint')}</span>
-            </div>
-
-            <div className="setting-item">
-              <label htmlFor="quantizer-quality">{t('quantizer.quality')}</label>
-              <select
-                id="quantizer-quality"
-                value={qualityMode}
-                onChange={e => setQualityMode(e.target.value)}
-                disabled={isProcessing}
-              >
-                <option value="standard">{t('quantizer.qualityModes.standard')}</option>
-                <option value="fine">{t('quantizer.qualityModes.fine')}</option>
-                <option value="master">{t('quantizer.qualityModes.master')}</option>
-              </select>
-              <span className="setting-hint">{t('quantizer.qualityHint')}</span>
-            </div>
 
             <div className="setting-item">
               <label className="toggle-label">

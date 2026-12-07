@@ -177,6 +177,16 @@ describe('ImageQuantizer · 生成和交接', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
+  it('色彩还原与处理质量是照片管线专属控件：photo 显示,Q 版隐藏', () => {
+    renderQuantizer()
+    // Q 版引擎不消费这两项(worker 忽略、指纹不含),不显示避免"改了没效果"的误导。
+    expect(screen.getByLabelText('色彩还原')).toBeTruthy()
+    expect(screen.getByLabelText('处理质量')).toBeTruthy()
+    fireEvent.click(radio('Q 版像素画'))
+    expect(screen.queryByLabelText('色彩还原')).toBeNull()
+    expect(screen.queryByLabelText('处理质量')).toBeNull()
+  })
+
   it('更换风格、模式、网格和色卡会阻止过期交接；新结果使用生成时的品牌和尺寸', async () => {
     const { onApply, onEnterEditor } = renderQuantizer()
     const file = await upload()
