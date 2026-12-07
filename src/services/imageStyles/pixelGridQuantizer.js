@@ -128,6 +128,12 @@ export function* paletteSubsetSteps(features, paletteColors, maxColors, options 
   }
 
   // 有上限的 1-swap:每轮只接受全局最优的一次替换,最多两轮。
+  //
+  // 成本实测(7 张真实样张 × 57/114/200 网格 × Perler 80 / MARD 291 / COCO 291
+  // × 24/64 色):整段选择(贪心 + 1-swap)中位数 3–88ms、最慢约 190ms(Node 冷启动,
+  // 291 色板 + 64 色)。不做自适应预算 —— 收紧预算会直接牺牲配色质量,而这些时间
+  // 在 Worker 里不可感知;每个贪心步骤与每个 swap 槽位之间都有 yield,
+  // 取消延迟也不由它决定。
   for (let pass = 0; pass < MAX_SWAP_PASSES; pass += 1) {
     // 每个代表色到当前选中集的最小 / 次小距离:去掉任意一个选中色后的最小
     // 距离只会是这两者之一,不必每个槽位把其余选中色重扫一遍。
