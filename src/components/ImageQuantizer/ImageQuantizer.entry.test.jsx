@@ -72,6 +72,24 @@ function resultFor({ gridWidth, gridHeight, renderMode, pixelStyle, ...settings 
     quantizedColors: [{ id: 'P01', hex: '#FFFFFF' }],
     colorStats: { P01: 1 },
     blankCells: gridWidth * gridHeight - 1,
+    // Q 版结果带引擎版本与质量指标 —— 生成记录正是由这些字段 + 生成设置构造的。
+    ...(renderMode === 'chibi'
+      ? {
+          engineVersion: 2,
+          styleVersion: 1,
+          statistics: {
+            usedColorCount: 1,
+            colorUsage: [{ colorId: 'P01', count: 1 }],
+            blankCellCount: gridWidth * gridHeight - 1,
+            singletonComponentCount: 1,
+            smallComponentCellCount: 1,
+            totalComponents: 1,
+            meanColorErrorOklab: 0.05,
+            percentile95ColorErrorOklab: 0.12,
+          },
+          background: null,
+        }
+      : {}),
   }
 }
 
@@ -146,6 +164,8 @@ describe('ImageQuantizer · 生成和交接', () => {
       pixelStyle: null,
       sourceKind: 'photo-quantized',
     })
+    // 照片量化没有生成记录:交接时显式为 null,App 不会给作品挂空字段
+    expect(options.generation).toBeNull()
     expect(onClose).not.toHaveBeenCalled()
     fireEvent.click(apply())
     expect(onApply).toHaveBeenCalledWith(data, options)
@@ -193,6 +213,17 @@ describe('ImageQuantizer · 生成和交接', () => {
         sourceKind: 'pixel-art-quantized',
       })
     )
+    // 交接同时带出生成记录:风格/引擎版本来自结果,参数与色卡来自生成时的设置
+    const [, handedOff] = onEnterEditor.mock.calls[0]
+    expect(handedOff.generation).toMatchObject({
+      styleId: 'sprite',
+      engineVersion: 2,
+      styleVersion: 1,
+      gridWidth: 57,
+      gridHeight: 29,
+      paletteId: 'mard',
+      statistics: { usedColorCount: 1, meanColorErrorOklab: 0.05 },
+    })
   })
 
   it('Q 版的背景容差随请求发出，调整后旧结果过期；背景不可靠时给出可操作提示', async () => {

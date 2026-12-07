@@ -12,6 +12,7 @@ import { heicToPngBlob } from '../../utils/imageFormats'
 import { DEFAULT_PIXEL_STYLE, getPixelStylePreset } from '../../services/imageStyles/pixelStylePresets.js'
 import { pixelStyleFingerprintForSettings } from '../../services/imageStyles/pixelStyleFingerprintForSettings.js'
 import { BACKGROUND_TOLERANCE_RANGE } from '../../services/imageStyles/backgroundMask.js'
+import { createGenerationRecord } from '../../services/project/generationRecord.js'
 import { PixelStylePicker, QuantizerModeSwitch } from './PixelStyleControls'
 import './ImageQuantizer.css'
 
@@ -556,6 +557,9 @@ export default function ImageQuantizer({ onApply, onEnterEditor, onClose }) {
       renderMode: result.renderMode ?? 'photo',
       pixelStyle: result.pixelStyle ?? null,
       sourceKind: resultIsChibi ? 'pixel-art-quantized' : 'photo-quantized',
+      // 生成记录:Q 版结果随交接带出参数摘要与生成时的质量指标,App 会随作品
+      // 一起保存;照片量化没有记录(工厂返回 null)。
+      generation: createGenerationRecord(result, generated.settings),
     })
     return true
   }
