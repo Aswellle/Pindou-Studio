@@ -2316,6 +2316,8 @@
     "title": "Pattern Editor",
     "palette": "Palette",
     "beadCount": "{{n}} beads",
+    "generatedFrom": "Made with {{style}}",
+    "generatedHint": "At generation: {{colors}} colors, mean ΔE {{deltaE}}",
     "export": "Export",
     "emptyCanvas": "Canvas is empty",
     "finish": "Done",

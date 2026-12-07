@@ -162,6 +162,56 @@ describe('EditorPage · 图纸用色列表', () => {
   })
 })
 
+describe('EditorPage · 生成记录', () => {
+  const generation = {
+    version: 1,
+    generatedAt: '2026-12-07T00:00:00.000Z',
+    engineVersion: 2,
+    styleId: 'chibi',
+    styleVersion: 3,
+    gridWidth: 3,
+    gridHeight: 3,
+    paletteId: 'perler',
+    maxColors: 16,
+    brightness: 0,
+    contrast: 0,
+    removeBackground: true,
+    backgroundTolerance: 0.06,
+    fingerprint: '1a2b3c4d',
+    statistics: {
+      usedColorCount: 2,
+      blankCellCount: 6,
+      singletonComponentCount: 2,
+      smallComponentCellCount: 2,
+      totalComponents: 2,
+      meanColorErrorOklab: 0.0612,
+      percentile95ColorErrorOklab: 0.12,
+    },
+    background: null,
+  }
+
+  it('有生成记录时头部标出风格来源,悬停给出生成时参数', () => {
+    renderEditor({ canvasGeneration: generation })
+    const chip = document.querySelector('.editor-generation-chip')
+    expect(chip).toBeTruthy()
+    expect(chip.textContent).toContain('Q 版像素风格')
+    expect(chip.getAttribute('title')).toContain('2')
+    expect(chip.getAttribute('title')).toContain('0.061')
+  })
+
+  it('没有记录时不渲染;未知风格不露出键名', () => {
+    const { props, rerender } = renderEditor()
+    expect(document.querySelector('.editor-generation-chip')).toBeNull()
+
+    rerender(
+      <MemoryRouter initialEntries={['/editor']}>
+        <EditorPage {...props} canvasGeneration={{ ...generation, styleId: 'not-a-style' }} />
+      </MemoryRouter>
+    )
+    expect(document.querySelector('.editor-generation-chip')).toBeNull()
+  })
+})
+
 describe('EditorPage · 色卡浮层', () => {
   it('「色卡」打开全色板浮层,点选后回调并收起', () => {
     const { props } = renderEditor()

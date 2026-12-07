@@ -2310,6 +2310,8 @@
     "title": "도안 편집기",
     "palette": "팔레트",
     "beadCount": "{{n}}알",
+    "generatedFrom": "{{style}}로 생성",
+    "generatedHint": "생성 시 사용 색 {{colors}}색, 평균 색차 {{deltaE}}",
     "export": "내보내기",
     "emptyCanvas": "캔버스가 비어 있습니다",
     "finish": "완료",

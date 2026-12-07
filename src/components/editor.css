@@ -38,6 +38,14 @@
   white-space: nowrap;
 }
 
+/* 生成记录 chip:溯源信息,不是操作入口。窄屏头部放不下(返回/标题/尺寸/颗数/
+   完成已经占满),由下方媒体查询隐藏 —— 桌面上带 title 悬停看生成参数。 */
+.editor-generation-chip {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .editor-canvas-area {
   flex: 1;
   min-height: 0;
@@ -576,6 +584,10 @@
 
   .editor-title {
     font-size: 15px;
+  }
+
+  .editor-generation-chip {
+    display: none;
   }
 
   .editor-console {

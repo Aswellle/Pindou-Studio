@@ -2307,6 +2307,8 @@
     "title": "図案エディタ",
     "palette": "カラー",
     "beadCount": "{{n}} 個",
+    "generatedFrom": "{{style}}で生成",
+    "generatedHint": "生成時の使用色 {{colors}} 色、平均色差 {{deltaE}}",
     "export": "書き出し",
     "emptyCanvas": "キャンバスは空です",
     "finish": "完了",

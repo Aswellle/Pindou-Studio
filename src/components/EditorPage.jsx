@@ -249,8 +249,10 @@ export default function EditorPage({
   onNoiseCleanup,
   onExport,
   // 完成流程:canvasSource 用来识别「深链进来的空白编辑器」,
+  // canvasGeneration 是 Q 版生成记录(有则在头部标出风格来源),
   // onFinishSave = 保存成功后退出(App 负责)
   canvasSource,
+  canvasGeneration,
   onFinishSave,
   onCropCanvas,
   onOpenReplace,
@@ -283,6 +285,17 @@ export default function EditorPage({
   const cols = gridWidth || gridSize
   const rows = gridHeight || gridSize
   const palette = getPalette(currentPalette || 'perler')
+  // 生成记录 chip:只说明「这张图纸是哪次生成、用什么参数来的」。
+  // 记录里的 styleId 来自我们自己的生成器,未知值降级为通用文案而不是露键名。
+  const generationStyle = canvasGeneration
+    ? t(`quantizer.pixelStyles.${canvasGeneration.styleId}.title`, { defaultValue: '' })
+    : ''
+  const generationHint = canvasGeneration
+    ? t('editor.generatedHint', {
+        colors: canvasGeneration.statistics?.usedColorCount ?? '—',
+        deltaE: Number(canvasGeneration.statistics?.meanColorErrorOklab ?? 0).toFixed(3),
+      })
+    : ''
 
   // 图纸用色:与导出图例同一统计口径(calculateColorStats),
   // 每次编辑后自动重算颗数 —— 这是「图纸用色列表」区别于完整色板的核心
@@ -548,6 +561,11 @@ export default function EditorPage({
           {cols} × {rows}
         </span>
         <span className="editor-size-chip">{t('editor.beadCount', { n: totalBeads })}</span>
+        {canvasGeneration && generationStyle && (
+          <span className="editor-size-chip editor-generation-chip" title={generationHint}>
+            {t('editor.generatedFrom', { style: generationStyle })}
+          </span>
+        )}
         <button type="button" className="editor-finish-entry" onClick={() => setFinishOpen(true)}>
           <Check size={15} />
           {t('editor.finish')}

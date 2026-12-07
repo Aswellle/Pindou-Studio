@@ -2307,6 +2307,8 @@
     "title": "图纸编辑",
     "palette": "色卡",
     "beadCount": "{{n}} 颗",
+    "generatedFrom": "{{style}}生成",
+    "generatedHint": "生成时用色 {{colors}} 色，平均色差 {{deltaE}}",
     "export": "导出",
     "emptyCanvas": "画布是空的",
     "finish": "完成",
