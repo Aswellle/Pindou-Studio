@@ -162,7 +162,8 @@ function assemble({
   const width = integerInRange(gridWidth, 1, MAX_GRID)
   const height = integerInRange(gridHeight, 1, MAX_GRID)
   if (!generatedAt || !engine || !style || !version || !width || !height || !statistics) return null
-  const tolerance = Number.isFinite(backgroundTolerance) ? backgroundTolerance : null
+  // 容差只在开启背景移除时有意义;关闭时记录 null,避免存一个用不上的参数。
+  const tolerance = removeBackground && Number.isFinite(backgroundTolerance) ? backgroundTolerance : null
   return {
     version: GENERATION_RECORD_VERSION,
     generatedAt,

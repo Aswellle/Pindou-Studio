@@ -91,6 +91,11 @@ describe('createGenerationRecord', () => {
     expect(record.background).toBeNull()
     expect(record.backgroundTolerance).toBeNull()
     expect(record.removeBackground).toBe(false)
+    // 关闭背景移除时,界面仍会带默认容差;记录里不保存这个用不上的参数。
+    expect(
+      createGenerationRecord({ ...result, background: null }, { ...settings, removeBackground: false })
+        .backgroundTolerance
+    ).toBeNull()
   })
 })
 
