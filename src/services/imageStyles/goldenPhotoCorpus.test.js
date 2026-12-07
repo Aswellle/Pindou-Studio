@@ -36,7 +36,8 @@
  *     统计有限、平均 ΔE00 不超过阈值、五风格至少产生 `minStyleVariants` 种矩阵。
  *     需要逐字节快照时用合成 Golden(pixelArtEngine.golden.test.js)。
  *
- * 未找到 manifest.json 时整个文件跳过,CI 不受本地私有语料影响。
+ * 未找到 manifest.json 时整个文件跳过。仓库已入库 11 张真实照片(10 张 CC0 + 1 张
+ * Public Domain),CI 会直接运行;testing-images/golden/ 仍可用于本地私有补充。
  */
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
