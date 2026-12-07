@@ -251,7 +251,8 @@ export function resolvePixelStyleSourceSize(gridWidth, gridHeight, pixelStyle) {
 }
 
 const NUMBER_RANGES = {
-  maxColors: [1, 64, true],
+  // 与 constraints.minColors 对齐:风格参数不允许把上限压到 4 色以下。
+  maxColors: [4, 64, true],
   smoothingStrength: [0, 1, false],
   edgeProtection: [0, 1, false],
   outlineStrength: [0, 1, false],

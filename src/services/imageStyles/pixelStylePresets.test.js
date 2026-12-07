@@ -56,6 +56,8 @@ describe('像素风格预设注册表', () => {
     })
     expect('unknownField' in settings).toBe(false)
     expect(Object.isFrozen(settings)).toBe(true)
+    // 下限与 constraints.minColors 一致:4 色以下不是合法的风格上限。
+    expect(normalizePixelStyleSettings('retro', { maxColors: 1 }).maxColors).toBe(4)
   })
 
   it('分档风格的明度档位不少于 5，浅肤色不会被压进灰色一档', () => {
