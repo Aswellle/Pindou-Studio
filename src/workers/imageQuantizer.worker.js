@@ -2260,7 +2260,8 @@ self.onmessage = event => {
         [outIdx.buffer]
       )
     } catch (error) {
-      self.postMessage({ type: 'ERROR', error: `${error.message}\n${error.stack}` })
+      // 与 Q 版分支一致:只回传消息,不把堆栈发给主线程。
+      self.postMessage({ type: 'ERROR', error: error.message })
     }
   }
 }
