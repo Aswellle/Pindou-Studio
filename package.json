@@ -52,7 +52,7 @@
     "@vitejs/plugin-react": "^4.2.1",
     "@vitest/ui": "^4.1.12",
     "autoprefixer": "^10.7.1",
-    "fake-indexeddb": "^6.2.8",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.0.1",
     "playwright-core": "^1.65.2",
     "postcss": "^8.5.34",
