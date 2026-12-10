@@ -1587,11 +1587,23 @@ function* pixelStyleSteps(source, width, height, palette, options, qualityMode, 
   const subject = resolveSubjectBounds(source, width, height, settings, background?.mask ?? null)
   // 用背景分离的主体框取景时,取景框内没有被遮蔽的格子。
   const framedByMask = Boolean(subject && background && !hasTransparency)
+  const framedMask = framedByMask
+    ? remapBackgroundMask(
+        background.mask,
+        width,
+        height,
+        subject.subjectBounds,
+        source.width,
+        source.height,
+        width,
+        height
+      )
+    : (background?.mask ?? null)
   const features = yield* gridFeatureSteps(source, width, height, {
     samplingQuality: settings.samplingQuality,
     alphaPolicy: settings.alphaPolicy,
     alphaBlankThreshold: threshold,
-    backgroundMask: framedByMask ? null : (background?.mask ?? null),
+    backgroundMask: framedMask,
     subjectBounds: subject?.subjectBounds ?? null,
     targetBounds: subject?.targetBounds ?? null,
   })
@@ -1657,6 +1669,45 @@ function* pixelStyleSteps(source, width, height, palette, options, qualityMode, 
       : null,
     framedByMask,
   }
+}
+
+/**
+ * 把全画幅网格上的背景 mask 重采样到「按主体框取景」后的网格。
+ *
+ * 取景后目标格覆盖的源像素范围变了,直接把旧 mask 传进去会与取景坐标错位;
+ * 这里逐格取目标格中心的源像素,再换算回旧网格坐标读取 mask。取景框外
+ * (padding)与主体内部的背景格都会保留为 1,所以不会被填成豆子。
+ */
+function remapBackgroundMask(
+  mask,
+  sourceGridWidth,
+  sourceGridHeight,
+  subjectBounds,
+  sourceWidth,
+  sourceHeight,
+  targetWidth,
+  targetHeight
+) {
+  if (!mask || mask.length !== sourceGridWidth * sourceGridHeight || !subjectBounds) return null
+  const result = new Uint8Array(targetWidth * targetHeight)
+  const subjectWidth = subjectBounds.x1 - subjectBounds.x0
+  const subjectHeight = subjectBounds.y1 - subjectBounds.y0
+  for (let y = 0; y < targetHeight; y += 1) {
+    for (let x = 0; x < targetWidth; x += 1) {
+      const sourceX = subjectBounds.x0 + ((x + 0.5) / targetWidth) * subjectWidth
+      const sourceY = subjectBounds.y0 + ((y + 0.5) / targetHeight) * subjectHeight
+      const sourceCellX = Math.max(
+        0,
+        Math.min(sourceGridWidth - 1, Math.floor((sourceX / sourceWidth) * sourceGridWidth))
+      )
+      const sourceCellY = Math.max(
+        0,
+        Math.min(sourceGridHeight - 1, Math.floor((sourceY / sourceHeight) * sourceGridHeight))
+      )
+      result[y * targetWidth + x] = mask[sourceCellY * sourceGridWidth + sourceCellX]
+    }
+  }
+  return result
 }
 
 // ==================== Q 版任务生命周期 ====================

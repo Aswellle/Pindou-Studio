@@ -100,15 +100,15 @@ function boundaryLevel(value, white) {
   return Math.min(1, (value - floor) / Math.max(1e-6, white - floor))
 }
 
-function isSilhouette(features, cell) {
+function isSilhouette(features, cell, threshold = 0) {
   const { width, height, coverage } = features
   const x = cell % width
   const y = Math.floor(cell / width)
   return (
-    (x > 0 && coverage[cell - 1] <= 0) ||
-    (x + 1 < width && coverage[cell + 1] <= 0) ||
-    (y > 0 && coverage[cell - width] <= 0) ||
-    (y + 1 < height && coverage[cell + width] <= 0)
+    (x > 0 && coverage[cell - 1] < threshold) ||
+    (x + 1 < width && coverage[cell + 1] < threshold) ||
+    (y > 0 && coverage[cell - width] < threshold) ||
+    (y + 1 < height && coverage[cell + width] < threshold)
   )
 }
 
@@ -345,7 +345,7 @@ export function* styleColorTransformSteps(features, settings, adjustments = {}) 
 
   for (let cell = 0; cell < cellCount; cell += 1) {
     if (coverage[cell] <= 0) continue
-    const darken = isSilhouette(features, cell) ? settings.outlineStrength * 0.06 : 0
+    const darken = isSilhouette(features, cell, 0.35) ? settings.outlineStrength * 0.06 : 0
     const mean = transform(meanOklab[cell * 3], meanOklab[cell * 3 + 1], meanOklab[cell * 3 + 2], darken)
     nextMean[cell * 3] = mean[0]
     nextMean[cell * 3 + 1] = mean[1]

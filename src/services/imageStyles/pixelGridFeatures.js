@@ -150,23 +150,21 @@ export function resolveSubjectBounds(source, gridWidth, gridHeight, settings, ba
   const cells = subjectBoundsOfMask(backgroundMask, gridWidth, gridHeight)
   if (!cells) return null
   if ((cells.x1 - cells.x0) * (cells.y1 - cells.y0) >= gridWidth * gridHeight * 0.9) return null
+  const subjectBounds = {
+    x0: (cells.x0 / gridWidth) * width,
+    y0: (cells.y0 / gridHeight) * height,
+    x1: (cells.x1 / gridWidth) * width,
+    y1: (cells.y1 / gridHeight) * height,
+  }
   const targetBounds = fitSubjectTarget(
-    cells.x1 - cells.x0,
-    cells.y1 - cells.y0,
+    subjectBounds.x1 - subjectBounds.x0,
+    subjectBounds.y1 - subjectBounds.y0,
     gridWidth,
     gridHeight,
     padding
   )
   if (!targetBounds) return null
-  return {
-    subjectBounds: {
-      x0: (cells.x0 / gridWidth) * width,
-      y0: (cells.y0 / gridHeight) * height,
-      x1: (cells.x1 / gridWidth) * width,
-      y1: (cells.y1 / gridHeight) * height,
-    },
-    targetBounds,
-  }
+  return { subjectBounds, targetBounds }
 }
 
 /**
