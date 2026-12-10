@@ -10,10 +10,13 @@
  *   - cells 为等长二维数组,值只能是 null 或大写 #RRGGBB;
  *   - grid.width/height 是权威尺寸,兼容旧 gridSize/gridWidth/gridHeight;
  *   - 统计值(颜色数/总颗数)不作为权威字段持久化,由 cells 计算;
- *   - source/privacy/revision/settings 为可选扩展,旧数据读取时补默认值。
+ *   - source/privacy/revision/settings 为可选扩展,旧数据读取时补默认值;
+ *   - source.generation 是 Q 版生成记录(溯源信息,不是权威统计),读取时逐字段校验。
  *
  * 纯函数模块:不依赖 React、浏览器 API 或 Supabase,可在 Node/测试中直接运行。
  */
+
+import { normalizeGenerationRecord } from './generationRecord'
 
 export const PROJECT_SCHEMA_VERSION = 1
 
@@ -26,6 +29,7 @@ export const MAX_GRID_CELLS = MAX_GRID_DIMENSION * MAX_GRID_DIMENSION
 export const SOURCE_KINDS = Object.freeze([
   'blank',
   'photo-quantized',
+  'pixel-art-quantized',
   'chart-import',
   'native-file',
   'gallery-copy',
@@ -80,7 +84,9 @@ export function createProjectId() {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
       return crypto.randomUUID()
     }
-  } catch { /* 落到回退分支 */ }
+  } catch {
+    /* 落到回退分支 */
+  }
   return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
@@ -128,7 +134,7 @@ export function createProject({
     grid: {
       width,
       height,
-      cells: Array.isArray(cells) ? cells.map((row) => (Array.isArray(row) ? [...row] : [])) : [],
+      cells: Array.isArray(cells) ? cells.map(row => (Array.isArray(row) ? [...row] : [])) : [],
     },
     palette: {
       paletteId: paletteId || 'perler',
@@ -140,6 +146,9 @@ export function createProject({
       mimeType: null,
       sourceTemplateId: null,
       attribution: null,
+      // 生成记录:图纸最初由 Q 版生成器生成时的参数摘要与质量指标(溯源信息,
+      // 不是权威统计);非生成来源或旧数据为 null。
+      generation: null,
       ...(isPlainObject(source) ? source : {}),
     },
     privacy: { visibility: 'private' },
@@ -194,7 +203,10 @@ export function validateProject(input, options = {}) {
   //     把「宽度写错了」这个唯一根因淹掉;而声明 width=3、各行是 3/3/1 时,
   //     数据确实不齐,行长度错误是独立信息,应当保留。
   let widthUsable = true
-  for (const [label, value] of [['width', width], ['height', height]]) {
+  for (const [label, value] of [
+    ['width', width],
+    ['height', height],
+  ]) {
     if (!Number.isInteger(value) || value <= 0) {
       errors.push(err(PROJECT_ERROR_CODES.INVALID_DIMENSION, label))
       if (label === 'width') widthUsable = false
@@ -223,7 +235,7 @@ export function validateProject(input, options = {}) {
   const dataRagged = rowLens.size > 1
 
   // 只有在 width 可信、且「不齐是真实存在的」时才逐行报告。
-  const checkRowLength = widthUsable && (width >= minDimension && width <= maxDimension || dataRagged)
+  const checkRowLength = widthUsable && ((width >= minDimension && width <= maxDimension) || dataRagged)
 
   for (let y = 0; y < cells.length; y++) {
     const row = cells[y]
@@ -238,17 +250,21 @@ export function validateProject(input, options = {}) {
       const cell = row[x]
       if (cell === null) continue
       if (typeof cell !== 'string' || !HEX_RE.test(cell)) {
-        errors.push(err(PROJECT_ERROR_CODES.INVALID_COLOR, `(${y + 1},${x + 1}): ${String(cell).slice(0, 12)}`))
+        errors.push(
+          err(PROJECT_ERROR_CODES.INVALID_COLOR, `(${y + 1},${x + 1}): ${String(cell).slice(0, 12)}`)
+        )
       }
     }
   }
 
-  if (isPlainObject(input.source) && input.source.kind != null
-    && !SOURCE_KINDS.includes(input.source.kind)) {
+  if (isPlainObject(input.source) && input.source.kind != null && !SOURCE_KINDS.includes(input.source.kind)) {
     errors.push(err(PROJECT_ERROR_CODES.INVALID_SOURCE_KIND, String(input.source.kind)))
   }
-  if (isPlainObject(input.privacy) && input.privacy.visibility != null
-    && !VISIBILITIES.includes(input.privacy.visibility)) {
+  if (
+    isPlainObject(input.privacy) &&
+    input.privacy.visibility != null &&
+    !VISIBILITIES.includes(input.privacy.visibility)
+  ) {
     errors.push(err(PROJECT_ERROR_CODES.INVALID_VISIBILITY, String(input.privacy.visibility)))
   }
 
@@ -268,7 +284,7 @@ export function normalizeProject(input, options = {}) {
   if (!result.ok) return null
 
   const { width, height } = input.grid
-  const cells = input.grid.cells.map((row) => row.map((cell) => (cell === null ? null : cell.toUpperCase())))
+  const cells = input.grid.cells.map(row => row.map(cell => (cell === null ? null : cell.toUpperCase())))
   const base = createProject({
     cells,
     name: input.name,
@@ -277,6 +293,7 @@ export function normalizeProject(input, options = {}) {
     createdAt: input.createdAt,
   })
 
+  const source = isPlainObject(input.source) ? input.source : {}
   return {
     ...base,
     updatedAt: toIso(input.updatedAt) || base.updatedAt,
@@ -285,7 +302,8 @@ export function normalizeProject(input, options = {}) {
       paletteId: input.palette?.paletteId || 'perler',
       sourcePaletteId: input.palette?.sourcePaletteId ?? null,
     },
-    source: { ...base.source, ...(isPlainObject(input.source) ? input.source : {}) },
+    // 生成记录来自存储层 / 文件,必须过形状校验:对不上的当作没有。
+    source: { ...base.source, ...source, generation: normalizeGenerationRecord(source.generation) },
     privacy: { ...base.privacy, ...(isPlainObject(input.privacy) ? input.privacy : {}) },
     revision: { ...base.revision, ...(isPlainObject(input.revision) ? input.revision : {}) },
     settings: { ...base.settings, ...(isPlainObject(input.settings) ? input.settings : {}) },

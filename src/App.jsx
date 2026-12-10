@@ -75,6 +75,7 @@ import {
 } from './features/seo/staticSeo'
 import { planBrandSwitch, applyBrandSwitch } from './utils/brandSwitch'
 import { canvasToLegacyWork, normalizeLegacyWork } from './services/project/adapters'
+import { normalizeGenerationRecord } from './services/project/generationRecord'
 import MobileToolbar from './components/Tools/MobileToolbar'
 import PickDPad from './components/PickDPad'
 import useCloudTemplates from './hooks/useCloudTemplates'
@@ -389,6 +390,10 @@ export default function App() {
   // 只记录「这份矩阵是怎么来的」,不改变任何画布行为;切换网格/载入作品时同步更新,
   // 否则导入的图纸保存后会被当成手绘作品,重新打开就失去来源。
   const [canvasSource, setCanvasSource] = useState(null)
+  // 当前画布的生成记录:只在「Q 版生成 → 载入画布」时写入,随保存落库、
+  // 随草稿/作品载入还原。它是溯源信息(生成参数与当时的质量指标),
+  // 不参与任何画布行为;清空/换网格/载入模板等新画布场景一律归零。
+  const [canvasGeneration, setCanvasGeneration] = useState(null)
   // 版本时间线:存的是「正在看哪件作品的历史」,不是版本数据本身 ——
   // 版本由 VersionHistoryDialog 打开时按 work.id 现拉,避免 App 里再维护一份缓存。
   const [versionsWork, setVersionsWork] = useState(null)
@@ -514,6 +519,7 @@ export default function App() {
       paletteId: currentPalette,
       name: designName,
       sourceKind: canvasSource,
+      generation: canvasGeneration,
     },
     enabled: autoSaveEnabled,
   })
@@ -547,6 +553,7 @@ export default function App() {
     setGridHeight(w === h ? null : h)
     if (draft.paletteId) setCurrentPalette(draft.paletteId)
     if (draft.sourceKind) setCanvasSource(draft.sourceKind)
+    setCanvasGeneration(normalizeGenerationRecord(draft.generation))
     replaceCanvas(draft.canvasData)
     // 恢复后把基线对齐到刚载入的矩阵:这不是「用户画的一笔」,不该立刻再写一次草稿
     resetBaseline(draft.canvasData)
@@ -592,6 +599,7 @@ export default function App() {
     const cols = gridWidth || gridSize
     // 清空后画布不再来自任何导入/复制,来源归零(否则会带着旧来源保存)
     setCanvasSource(null)
+    setCanvasGeneration(null)
     // 清空也是一次画布替换:先丢弃活动笔画,避免它随后把旧内容提交回来
     canvasRef.current?.cancelStroke?.()
     setCanvas(
@@ -624,6 +632,7 @@ export default function App() {
       id: Date.now(),
       savedAt: new Date().toISOString(),
       sourceKind: canvasSource,
+      generation: canvasGeneration,
     })
     if (!work) return
     const ok = await saveWork(work)
@@ -681,6 +690,7 @@ export default function App() {
     setGridHeight(null)
     // 换网格 = 一张新画布,旧的导入/复制来源不再适用
     setCanvasSource(null)
+    setCanvasGeneration(null)
     replaceCanvas(
       Array(newSize)
         .fill(null)
@@ -699,6 +709,7 @@ export default function App() {
       setGridHeight(height)
     }
     setCanvasSource(null)
+    setCanvasGeneration(null)
     replaceCanvas(
       Array(height)
         .fill(null)
@@ -723,6 +734,8 @@ export default function App() {
     if (options.palette) setCurrentPalette(options.palette)
     // 公共图纸载入画布 = 图库复制语义(与 /gallery/pattern/:id 的复制一致)
     setCanvasSource('gallery-copy')
+    // 模板不是生成结果,旧的生成记录不能跟过来
+    setCanvasGeneration(null)
     replaceCanvas(pattern)
     navigate('/')
   }
@@ -739,6 +752,7 @@ export default function App() {
     setCurrentPalette(work.paletteId || 'perler')
     // 来源随作品一起载入:再次保存时不会把「图库复制」退化成「手绘」
     setCanvasSource(work.sourceKind || null)
+    setCanvasGeneration(normalizeGenerationRecord(work.generation))
     replaceCanvas(work.canvasData)
     return work
   }
@@ -790,6 +804,7 @@ export default function App() {
     setGridHeight(isSquare ? null : grid.height)
     if (project.palette?.paletteId) setCurrentPalette(project.palette.paletteId)
     setCanvasSource(project.source?.kind || 'native-file')
+    setCanvasGeneration(normalizeGenerationRecord(project.source?.generation))
     replaceCanvas(grid.cells.map(row => [...row]))
     navigate('/')
   }
@@ -831,8 +846,11 @@ export default function App() {
       row.map(cell => resolveToHexAllPalettes(cell, palette))
     )
     replaceCanvas(resolvedData)
-    // 画布内容来自照片量化(复用既有 Worker 管线),保存时如实记录来源
-    setCanvasSource('photo-quantized')
+    // 与旧调用兼容；量化入口只允许真实图像和 Q 版两种来源。
+    const isPixelArt = options.sourceKind === 'pixel-art-quantized' || options.renderMode === 'chibi'
+    setCanvasSource(isPixelArt ? 'pixel-art-quantized' : 'photo-quantized')
+    // Q 版结果连带生成记录一起载入(照片量化没有记录);形状对不上一律丢弃。
+    setCanvasGeneration(isPixelArt ? normalizeGenerationRecord(options.generation) : null)
     if (options.palette) setCurrentPalette(options.palette)
     // 不再在这里 navigate('/'):图片转拼豆是独立页面,应用完成后由该页面的 onClose
     // 负责返回(历史回退/深链兜底)。两处各自导航会互相抵消,把用户留在转换页。
@@ -1549,6 +1567,7 @@ export default function App() {
                   onNoiseCleanup={handleNoiseCleanup}
                   onExport={() => setShowExport(true)}
                   canvasSource={canvasSource}
+                  canvasGeneration={canvasGeneration}
                   onFinishSave={handleSaveAndExit}
                   onCropCanvas={handleCropCanvas}
                   onOpenReplace={() => setShowReplace(true)}
@@ -2128,6 +2147,7 @@ export default function App() {
                 onNoiseCleanup={handleNoiseCleanup}
                 onExport={() => setShowExport(true)}
                 canvasSource={canvasSource}
+                canvasGeneration={canvasGeneration}
                 onFinishSave={handleSaveAndExit}
                 onCropCanvas={handleCropCanvas}
                 onOpenReplace={() => setShowReplace(true)}

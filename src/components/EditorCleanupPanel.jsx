@@ -15,8 +15,8 @@
 
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createPortal } from 'react-dom'
 import { Sparkles, Replace, Trash2, Merge, Crop, Check, EyeOff, X } from 'lucide-react'
+import EditorSheet from './EditorSheet'
 
 const REDUCE_PRESETS = [8, 12, 16, 24, 32, 48]
 
@@ -75,143 +75,128 @@ export default function EditorCleanupPanel({
   }
   const deleteTarget = usedColors.find(c => c.hex === deleteHex) || usedColors[0] || null
 
-  return createPortal(
-    /* 遮罩点击不关闭:低频批量操作必须显式选择「执行/取消」才离开,
-       防止误触面板外的空白把进行中的选择整个丢掉 */
-    <div className="editor-sheet-overlay">
-      <div
-        className="editor-sheet editor-cleanup-sheet"
-        role="dialog"
-        aria-label={t('editor.moreTitle')}
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="editor-sheet-head">
-          <h2>{t('editor.moreTitle')}</h2>
+  return (
+    <EditorSheet onClose={onClose} label={t('editor.moreTitle')} className="editor-cleanup-sheet">
+      <div className="editor-sheet-head">
+        <h2>{t('editor.moreTitle')}</h2>
+        <button type="button" className="editor-sheet-close" onClick={onClose} aria-label={t('common.close')}>
+          <X size={16} />
+        </button>
+      </div>
+
+      <div className="editor-sheet-body">
+        {/* 去噪直达:最高频的整理动作,固定在面板第一屏(分区列表不再重复) */}
+        <div className="editor-cleanup-quick">
           <button
             type="button"
-            className="editor-sheet-close"
-            onClick={onClose}
-            aria-label={t('common.close')}
+            className="editor-cleanup-action"
+            aria-label={t('tools.noiseCleanup')}
+            onClick={onNoise}
           >
-            <X size={16} />
+            <Sparkles size={15} />
+            <span>{t('tools.noiseCleanup')}</span>
           </button>
+          <p>{t('editor.cleanupNoiseHint')}</p>
         </div>
 
-        <div className="editor-sheet-body">
-          {/* 去噪直达:最高频的整理动作,固定在面板第一屏(分区列表不再重复) */}
-          <div className="editor-cleanup-quick">
-            <button
-              type="button"
-              className="editor-cleanup-action"
-              aria-label={t('tools.noiseCleanup')}
-              onClick={onNoise}
-            >
-              <Sparkles size={15} />
-              <span>{t('tools.noiseCleanup')}</span>
-            </button>
-            <p>{t('editor.cleanupNoiseHint')}</p>
-          </div>
+        <Section title={t('editor.cleanupReplace')} hint={t('editor.cleanupReplaceHint')}>
+          <button type="button" className="editor-cleanup-action" onClick={onOpenReplace}>
+            <Replace size={15} />
+            {t('replace.title')}
+          </button>
+        </Section>
 
-          <Section title={t('editor.cleanupReplace')} hint={t('editor.cleanupReplaceHint')}>
-            <button type="button" className="editor-cleanup-action" onClick={onOpenReplace}>
-              <Replace size={15} />
-              {t('replace.title')}
-            </button>
-          </Section>
+        <Section title={t('editor.cleanupDelete')} hint={t('editor.cleanupDeleteHint')}>
+          <ColorPicker
+            colors={usedColors}
+            value={deleteTarget?.hex}
+            onChange={setDeleteHex}
+            labelOf={labelOf}
+          />
+          <button
+            type="button"
+            className="editor-cleanup-action danger"
+            disabled={!deleteTarget}
+            onClick={() => onDeleteColor?.(deleteTarget.hex)}
+          >
+            <Trash2 size={15} />
+            {t('editor.cleanupDeleteAction', { n: deleteTarget?.count || 0 })}
+          </button>
+        </Section>
 
-          <Section title={t('editor.cleanupDelete')} hint={t('editor.cleanupDeleteHint')}>
-            <ColorPicker
-              colors={usedColors}
-              value={deleteTarget?.hex}
-              onChange={setDeleteHex}
-              labelOf={labelOf}
-            />
-            <button
-              type="button"
-              className="editor-cleanup-action danger"
-              disabled={!deleteTarget}
-              onClick={() => onDeleteColor?.(deleteTarget.hex)}
-            >
-              <Trash2 size={15} />
-              {t('editor.cleanupDeleteAction', { n: deleteTarget?.count || 0 })}
-            </button>
-          </Section>
-
-          <Section title={t('editor.cleanupReduce')} hint={t('editor.cleanupReduceHint')}>
-            <p className="editor-cleanup-explainer">{t('editor.reduceExplainer')}</p>
-            {reduceOptions.length === 0 ? (
-              <p className="editor-cleanup-note">{t('editor.cleanupReduceNone')}</p>
-            ) : (
-              <>
-                <div className="editor-cleanup-presets">
-                  {reduceOptions.map(n => (
-                    <button
-                      key={n}
-                      type="button"
-                      className={`editor-cleanup-preset${reduceTo === n ? ' active' : ''}`}
-                      onClick={() => setReduceTo(n)}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="editor-cleanup-action"
-                  disabled={!reduceTo}
-                  onClick={() => onReduceColors?.(reduceTo)}
-                >
-                  <Merge size={15} />
-                  {t('editor.cleanupReduceAction', { n: reduceTo || 0 })}
-                </button>
-              </>
-            )}
-          </Section>
-
-          <Section title={t('editor.cleanupCrop')} hint={t('editor.cleanupCropHint')}>
-            <div className="editor-cleanup-row">
-              <button type="button" className="editor-cleanup-action" onClick={() => onCrop?.('content')}>
-                <Crop size={15} />
-                {t('editor.cleanupCropContent')}
-              </button>
+        <Section title={t('editor.cleanupReduce')} hint={t('editor.cleanupReduceHint')}>
+          <p className="editor-cleanup-explainer">{t('editor.reduceExplainer')}</p>
+          {reduceOptions.length === 0 ? (
+            <p className="editor-cleanup-note">{t('editor.cleanupReduceNone')}</p>
+          ) : (
+            <>
+              <div className="editor-cleanup-presets">
+                {reduceOptions.map(n => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`editor-cleanup-preset${reduceTo === n ? ' active' : ''}`}
+                    onClick={() => setReduceTo(n)}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 className="editor-cleanup-action"
-                disabled={!hasSelection}
-                onClick={() => onCrop?.('selection')}
+                disabled={!reduceTo}
+                onClick={() => onReduceColors?.(reduceTo)}
               >
-                <Crop size={15} />
-                {t('editor.cleanupCropSelection')}
+                <Merge size={15} />
+                {t('editor.cleanupReduceAction', { n: reduceTo || 0 })}
               </button>
-            </div>
-          </Section>
+            </>
+          )}
+        </Section>
 
-          <Section title={t('editor.cleanupIsolate')} hint={t('editor.cleanupIsolateHint')}>
-            {isolateColor && (
-              <button
-                type="button"
-                className="editor-cleanup-action active"
-                onClick={() => onToggleIsolate?.(null)}
-              >
-                <EyeOff size={15} />
-                {t('editor.cleanupIsolateExit')}
-              </button>
-            )}
-            <ColorPicker
-              colors={usedColors}
-              value={isolateColor}
-              labelOf={labelOf}
-              onChange={hex => onToggleIsolate?.(hex)}
-            />
-          </Section>
-        </div>
+        <Section title={t('editor.cleanupCrop')} hint={t('editor.cleanupCropHint')}>
+          <div className="editor-cleanup-row">
+            <button type="button" className="editor-cleanup-action" onClick={() => onCrop?.('content')}>
+              <Crop size={15} />
+              {t('editor.cleanupCropContent')}
+            </button>
+            <button
+              type="button"
+              className="editor-cleanup-action"
+              disabled={!hasSelection}
+              onClick={() => onCrop?.('selection')}
+            >
+              <Crop size={15} />
+              {t('editor.cleanupCropSelection')}
+            </button>
+          </div>
+        </Section>
 
-        <button type="button" className="editor-cleanup-done" onClick={onClose}>
-          <Check size={15} />
-          {t('editor.cleanupDone')}
-        </button>
+        <Section title={t('editor.cleanupIsolate')} hint={t('editor.cleanupIsolateHint')}>
+          {isolateColor && (
+            <button
+              type="button"
+              className="editor-cleanup-action active"
+              onClick={() => onToggleIsolate?.(null)}
+            >
+              <EyeOff size={15} />
+              {t('editor.cleanupIsolateExit')}
+            </button>
+          )}
+          <ColorPicker
+            colors={usedColors}
+            value={isolateColor}
+            labelOf={labelOf}
+            onChange={hex => onToggleIsolate?.(hex)}
+          />
+        </Section>
       </div>
-    </div>,
-    document.body
+
+      <button type="button" className="editor-cleanup-done" onClick={onClose}>
+        <Check size={15} />
+        {t('editor.cleanupDone')}
+      </button>
+    </EditorSheet>
   )
 }

@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "paletteId": "perler",
+  "grid": {
+    "longSide": 57
+  },
+  "cases": [
+    {
+      "caseId": "portrait-warm",
+      "asset": "portraits/01-portrait-warm.jpg",
+      "category": "portrait",
+      "license": "CC0-1.0",
+      "source": "https://stocksnap.io/photo/smiling-woman-W6GFOSFAXA",
+      "author": "Matt Moloney",
+      "sha256": "4b8d45edce9f9dbc57f3743b0ca3720a0bc1a35af622897ed66a614cca4b3a06",
+      "meanDeltaE00Max": 12
+    },
+    {
+      "caseId": "portrait-fair",
+      "asset": "portraits/02-portrait-fair.jpg",
+      "category": "portrait",
+      "license": "CC0-1.0",
+      "source": "https://stocksnap.io/photo/portrait-girl-HXVDSUJRUU",
+      "author": "Dmitriy Goncharov",
+      "sha256": "13f7d98348f899d56b5275ee934efa4f48dad97c2874372eacfae862e231ee87",
+      "meanDeltaE00Max": 14
+    },
+    {
+      "caseId": "portrait-medium",
+      "asset": "portraits/03-portrait-medium.jpg",
+      "category": "portrait",
+      "license": "CC0-1.0",
+      "source": "https://stocksnap.io/photo/man-portrait-ZTNVVRFBWS",
+      "author": "Matt Moloney",
+      "sha256": "eea45c18dd4930189f1933166fba43c75bca00d06ca6a94c1de8ada87f9a16ab",
+      "meanDeltaE00Max": 12
+    },
+    {
+      "caseId": "animal-fur",
+      "asset": "animals/04-animal-fur.jpg",
+      "category": "animal",
+      "license": "CC0-1.0",
+      "source": "https://wordpress.org/photos/photo/68567eadb4/",
+      "author": "Nilo Velez",
+      "sha256": "8fb6cff67b26ab4e89f3e5d20783d142144b440078adad1654b7e1149212ca32",
+      "meanDeltaE00Max": 11
+    },
+    {
+      "caseId": "landscape-lake",
+      "asset": "landscapes/05-landscape-lake.jpg",
+      "category": "landscape",
+      "license": "CC0-1.0",
+      "source": "https://wordpress.org/photos/photo/258666032f/",
+      "author": "Francois Thibaud",
+      "sha256": "38c5be628873043cf6cf6b92fb95cf2c5a0e4d2b30cdcf152fffc6928c2ea3b3",
+      "meanDeltaE00Max": 14
+    },
+    {
+      "caseId": "landscape-soft",
+      "asset": "landscapes/06-landscape-soft.jpg",
+      "category": "landscape",
+      "license": "CC0-1.0",
+      "source": "https://wordpress.org/photos/photo/2356a22d60/",
+      "author": "Laxman Bhattarai",
+      "sha256": "33cca93a2a77df668ca3cedceba948de70555369166573751204aa83276f2436",
+      "meanDeltaE00Max": 12
+    },
+    {
+      "caseId": "still-life-tulips",
+      "asset": "still-life/07-still-life-tulips.jpg",
+      "category": "still-life",
+      "license": "CC0-1.0",
+      "source": "https://stocksnap.io/photo/flower-vase-VMRKBKSM2Q",
+      "author": "Kelly Ishmael",
+      "sha256": "046c7703fec808f3d87b72cd7bc21d53f88c7568eecaae97312525c89fed604f",
+      "meanDeltaE00Max": 13
+    },
+    {
+      "caseId": "sign-lettering",
+      "asset": "signs/08-sign-lettering.jpg",
+      "category": "sign",
+      "license": "CC0-1.0",
+      "source": "https://wordpress.org/photos/photo/52268342a5/",
+      "author": "Nilo Velez",
+      "sha256": "6474af98d8da72bc8a5a539cc73d6eb186fb6a75540719c84c9887376b734d11",
+      "meanDeltaE00Max": 13
+    },
+    {
+      "caseId": "night-city",
+      "asset": "night/09-night-city.jpg",
+      "category": "night",
+      "license": "CC0-1.0",
+      "source": "https://wordpress.org/photos/photo/98268f23ce/",
+      "author": "Topher",
+      "sha256": "8c990953f0da3a1d9bb6eb30b01724761cb037368208ac3545c0f836077d7813",
+      "meanDeltaE00Max": 13
+    },
+    {
+      "caseId": "object-plain",
+      "asset": "objects/10-object-plain.jpg",
+      "category": "object",
+      "license": "CC0-1.0",
+      "source": "https://wordpress.org/photos/photo/30069780f0/",
+      "author": "appealdahal",
+      "sha256": "5d7ffa00406b69a988dfd9faf87667e92e9877ad3444a6c8715f374527450edf",
+      "meanDeltaE00Max": 9
+    },
+    {
+      "caseId": "sprite-snail-alpha",
+      "asset": "sprites/11-snail-alpha.png",
+      "category": "sprite",
+      "license": "Public domain",
+      "source": "https://commons.wikimedia.org/wiki/File:Snail_(transparent).png",
+      "author": "Nhandara guaricana Giacomo Clausi",
+      "sha256": "203a64e73436b3585f9c78a4f11583f1476ac5f29dfca1e601b2933e4796aa0a",
+      "minStyleVariants": 2,
+      "meanDeltaE00Max": 14
+    }
+  ]
+}

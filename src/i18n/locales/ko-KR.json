@@ -719,6 +719,7 @@
     "workSource": {
       "blank": "새로 만들기",
       "photo-quantized": "사진 변환",
+      "pixel-art-quantized": "픽셀 아트",
       "chart-import": "도안 가져오기",
       "native-file": "파일 가져오기",
       "gallery-copy": "갤러리 복사",
@@ -908,6 +909,41 @@
   },
   "quantizer": {
     "title": "이미지를 비드로",
+    "renderMode": {
+      "label": "도안 모드",
+      "photo": { "title": "원본에 가깝게", "description": "원본의 명암, 색상, 디테일을 살립니다." },
+      "chibi": { "title": "픽셀 아트", "description": "색을 단순화하고 윤곽을 강조한 픽셀 도안을 만듭니다." }
+    },
+    "pixelStyles": {
+      "label": "픽셀 스타일",
+      "polished": { "title": "섬세한 픽셀 아트", "description": "부드러운 명암과 주요 디테일을 살립니다." },
+      "stardew": { "title": "스타듀풍", "description": "식물과 정물에 어울리는 따뜻한 전원풍 색감." },
+      "retro": { "title": "레트로 게임풍", "description": "적은 색, 뚜렷한 대비, 은은한 점무늬." },
+      "chibi": { "title": "치비 픽셀 아트", "description": "인물과 반려동물에 어울리는 밝은 색면." },
+      "sprite": {
+        "title": "캐릭터 스프라이트",
+        "description": "한 명의 캐릭터를 선명한 윤곽으로 표현합니다."
+      }
+    },
+    "styleColorHint": "스타일별로 색상 수를 추천합니다. 도안은 이 수를 넘지 않습니다.",
+    "styleBackgroundHint": "가장자리에 연결된 단색 배경 중 확실하게 판별되는 것만 제거합니다. 피사체와 배경 색이 가까우면 이미지 전체를 유지합니다. 배경이 복잡하면 먼저 자르거나 편집기에서 정리하세요.",
+    "backgroundTolerance": "배경 허용 오차",
+    "backgroundToleranceHint": "가장자리에 연결되고 색이 비슷한 칸을 배경으로 취급합니다. 그림자가 있는 연한 배경은 올리고, 피사체와 배경 색이 가까우면 내리거나 배경 자동 제거를 끄세요.",
+    "backgroundKeptHint": "피사체와 배경 색이 가까워 배경을 제거하지 않았습니다. 배경 허용 오차를 올려 다시 시도하거나 배경 자동 제거를 꺼세요.",
+    "backgroundNotSimpleHint": "배경이 단일 색이 아니거나 가장자리에 투명 영역이 있어 이번에는 자동으로 제거하지 않았습니다. 피사체를 먼저 잘라내거나 에디터에서 직접 정리하세요.",
+    "styleProcessing": "{{style}} 도안 생성 중",
+    "cancelGeneration": "생성 취소",
+    "generationFailed": "도안을 생성하지 못했습니다. 다시 시도하거나 더 작은 이미지를 선택하세요.",
+    "sourcePreview": "원본 이미지 미리보기",
+    "patternPreview": "{{width}} × {{height}} 칸 도안 미리보기",
+    "beadTotal": "비드 {{count}}개",
+    "blankTotal": "빈칸 {{count}}개",
+    "staleResult": "설정이 바뀌었습니다. 도안을 다시 생성하세요.",
+    "regenerateWithSettings": "새 설정으로 생성",
+    "moreActions": "추가 작업",
+    "enterEditorHint": "편집기에서 윤곽을 다듬거나 불필요한 색을 지우고 일부 칸의 색을 바꿀 수 있습니다.",
+    "emptyPattern": "배치할 비드가 없습니다. 다른 이미지를 선택하거나 배경 제거를 끄고 다시 시도하세요.",
+    "mostlyBlankPattern": "빈칸이 많습니다. 편집기에서 자르거나 배경 제거를 끄고 다시 생성하세요.",
     "zoomPreview": "확대 보기",
     "zoomHint": "아무 곳이나 눌러 닫기",
     "dragDrop": "이미지를 여기에 드롭",
@@ -1667,6 +1703,7 @@
     "sourceKinds": {
       "blank": "새로 만들기",
       "photo-quantized": "사진에서 변환",
+      "pixel-art-quantized": "픽셀 아트",
       "chart-import": "이미지에서 인식",
       "native-file": "가져온 파일",
       "gallery-copy": "갤러리에서 복사",
@@ -2274,6 +2311,9 @@
     "title": "도안 편집기",
     "palette": "팔레트",
     "beadCount": "{{n}}알",
+    "generatedFrom": "{{style}}로 생성",
+    "generatedHint": "생성 시 사용 색 {{colors}}색, 평균 색차 {{deltaE}}",
+    "generationSummary": "{{style}} · 생성 시 {{colors}}색 · 평균 색차 {{deltaE}}",
     "export": "내보내기",
     "emptyCanvas": "캔버스가 비어 있습니다",
     "finish": "완료",
@@ -2325,8 +2365,7 @@
     "previewAfter": "이후",
     "confirmExecute": "실행",
     "reduceExplainer": "사진 변환에는 비슷한 색이 수십 가지 생기기 쉽습니다. 유사색을 병합하면 모양과 총 개수는 거의 그대로인 채 구입할 색 종류를 줄일 수 있습니다."
-  }
-,
+  },
   "toolsPage": {
     "faqTitle": "자주 묻는 질문",
     "relatedTutorials": "관련 튜토리얼",

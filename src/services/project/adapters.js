@@ -16,7 +16,15 @@
  *   - 不修改入参(所有输出都是新数组/新对象)。
  */
 
-import { createProject, normalizeProject, validateProject, deriveGridDimensions, PROJECT_SCHEMA_VERSION, SOURCE_KINDS } from './projectModel'
+import {
+  createProject,
+  normalizeProject,
+  validateProject,
+  deriveGridDimensions,
+  PROJECT_SCHEMA_VERSION,
+  SOURCE_KINDS,
+} from './projectModel'
+import { normalizeGenerationRecord } from './generationRecord'
 import { createPatternDocument } from '../export/PatternDocument'
 import { getPalette } from '../../data/palettes'
 
@@ -46,7 +54,7 @@ function legacyDimensions(work) {
 export function legacyWorkToProject(work, options = {}) {
   if (!work || !Array.isArray(work.canvasData)) return null
   const { width, height } = legacyDimensions(work)
-  const cells = work.canvasData.map((row) => (Array.isArray(row) ? [...row] : []))
+  const cells = work.canvasData.map(row => (Array.isArray(row) ? [...row] : []))
 
   const project = createProject({
     cells,
@@ -68,6 +76,8 @@ export function legacyWorkToProject(work, options = {}) {
     // 存储层的值是外部输入,必须过白名单:非法来源按 legacy-work 处理,不让脏值进模型。
     kind: SOURCE_KINDS.includes(work.sourceKind) ? work.sourceKind : 'legacy-work',
     sourceTemplateId: work.sourceTemplateId ?? project.source.sourceTemplateId,
+    // 生成记录同样来自存储层:形状对不上就当作没有,不让脏值进模型。
+    generation: normalizeGenerationRecord(work.generation),
   }
   return project
 }
@@ -87,6 +97,7 @@ export function legacyWorkToProject(work, options = {}) {
  * @param {string} [params.paletteId]
  * @param {string|number} [params.id]
  * @param {string} [params.savedAt]
+ * @param {Object|null} [params.generation] - Q 版生成记录(可选);对不上形状时不写入
  * @returns {Object|null}
  */
 export function canvasToLegacyWork({
@@ -97,8 +108,10 @@ export function canvasToLegacyWork({
   savedAt = null,
   sourceTemplateId = null,
   sourceKind = null,
+  generation = null,
 } = {}) {
   if (!Array.isArray(canvasData) || canvasData.length === 0) return null
+  const record = normalizeGenerationRecord(generation)
 
   // 不走 createProject + projectToLegacyWork:后者会把 name 截断到 120 字、
   // 把 paletteId 归一化,保存路径应当**原样**保留用户输入(旧行为如此),
@@ -108,7 +121,7 @@ export function canvasToLegacyWork({
   return {
     id: id ?? Date.now(),
     name,
-    canvasData: canvasData.map((row) => [...row]),
+    canvasData: canvasData.map(row => [...row]),
     gridSize: Math.max(width, height),
     gridWidth: isSquare ? null : width,
     gridHeight: isSquare ? null : height,
@@ -116,10 +129,12 @@ export function canvasToLegacyWork({
     savedAt: savedAt || new Date().toISOString(),
     // 来源元数据(可选):不参与尺寸/渲染,原样保留以便「保存 → 重开 → 再保存」不丢来源。
     // sourceKind 必须是白名单值,否则丢弃(存储层是外部输入,不能污染模型)。
-    ...(sourceTemplateId !== null && sourceTemplateId !== undefined
-      ? { sourceTemplateId }
-      : {}),
-    ...(SOURCE_KINDS.includes(sourceKind) ? { sourceKind } : {}),
+    // legacy-work 只是读取时补的默认值,不是真实来源,不能写回存储:
+    // works 表的来源约束不接受它,写进去会被拒绝并静默降级成无来源。
+    ...(sourceTemplateId !== null && sourceTemplateId !== undefined ? { sourceTemplateId } : {}),
+    ...(SOURCE_KINDS.includes(sourceKind) && sourceKind !== 'legacy-work' ? { sourceKind } : {}),
+    // 生成记录(可选):随作品落盘,重新打开后仍能说明这张图纸是怎么生成的。
+    ...(record ? { generation: record } : {}),
   }
 }
 
@@ -142,7 +157,7 @@ export function normalizeLegacyWork(work) {
   const { width, height } = deriveGridDimensions(work.canvasData)
   if (width <= 0 || height <= 0) return work
 
-  const canvasData = work.canvasData.map((row) => {
+  const canvasData = work.canvasData.map(row => {
     const safe = Array.isArray(row) ? row : []
     if (safe.length === width) return safe
     if (safe.length > width) return safe.slice(0, width)
@@ -164,7 +179,8 @@ export function normalizeLegacyWork(work) {
  * 输出与 `App.handleConfirmSave` / `useSavedWorks.workToRow` 消费的字段完全一致:
  * `{ id, name, canvasData, gridSize, gridWidth, gridHeight, paletteId, savedAt }`。
  *
- * **非无损**:丢失 `schemaVersion/createdAt/updatedAt/source/privacy/revision/settings`。
+ * **非无损**:丢失 `schemaVersion/createdAt/updatedAt/source/privacy/revision/settings`,
+ * 仅保留来源(`sourceKind`/`sourceTemplateId`)与生成记录。
  * 这是刻意的 —— 旧工作流不认识这些字段;需要完整往返请使用项目 JSON 文件。
  * `id` 若为 UUID 字符串会原样返回,旧代码只把它当作渲染 key / 删除标识。
  *
@@ -180,10 +196,11 @@ export function projectToLegacyWork(project, options = {}) {
   const height = grid.height
   const isSquare = width === height
   const kind = project.source?.kind
+  const generation = normalizeGenerationRecord(project.source?.generation)
   return {
     id: project.id,
     name: project.name || '',
-    canvasData: grid.cells.map((row) => [...row]),
+    canvasData: grid.cells.map(row => [...row]),
     // 方形项目沿用 gridSize,矩形项目同时给出真实宽高(与现有 work 字段语义一致)
     gridSize: Math.max(width, height),
     gridWidth: isSquare ? null : width,
@@ -196,6 +213,8 @@ export function projectToLegacyWork(project, options = {}) {
     ...(project.source?.sourceTemplateId != null
       ? { sourceTemplateId: project.source.sourceTemplateId }
       : {}),
+    // 生成记录是可选的溯源信息,经过 normalizeGenerationRecord 校验后才写出。
+    ...(generation ? { generation } : {}),
   }
 }
 
@@ -217,7 +236,7 @@ export function projectToLegacyWork(project, options = {}) {
  */
 export function templateToProject(template, options = {}) {
   if (!template || !Array.isArray(template.pattern)) return null
-  const cells = template.pattern.map((row) => (Array.isArray(row) ? [...row] : []))
+  const cells = template.pattern.map(row => (Array.isArray(row) ? [...row] : []))
   const project = createProject({
     cells,
     name: options.name ?? (template.nameZh || template.name || ''),
@@ -259,7 +278,7 @@ export function projectToTemplatePayload(project, options = {}) {
     category,
     difficulty,
     paletteId: project.palette?.paletteId || 'perler',
-    pattern: grid.cells.map((row) => [...row]),
+    pattern: grid.cells.map(row => [...row]),
   }
 }
 
@@ -281,7 +300,7 @@ export function projectToPatternDocument(project, exportOptions = {}) {
   const paletteId = project.palette?.paletteId || 'perler'
   const { beadStyle = 'professional', designName } = exportOptions
   return createPatternDocument({
-    canvasData: grid.cells.map((row) => [...row]),
+    canvasData: grid.cells.map(row => [...row]),
     gridSize: Math.max(grid.width, grid.height),
     gridWidth: grid.width,
     gridHeight: grid.height,

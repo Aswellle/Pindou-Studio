@@ -719,6 +719,7 @@
     "workSource": {
       "blank": "空白创作",
       "photo-quantized": "图片转图纸",
+      "pixel-art-quantized": "Q 版像素画",
       "chart-import": "图纸导入",
       "native-file": "文件导入",
       "gallery-copy": "图库复制",
@@ -908,6 +909,38 @@
   },
   "quantizer": {
     "title": "图片转拼豆",
+    "renderMode": {
+      "label": "图纸模式",
+      "photo": { "title": "真实图像", "description": "保留原图的光影、色彩和细节。" },
+      "chibi": { "title": "Q 版像素画", "description": "简化颜色、强调轮廓，生成像素画图纸。" }
+    },
+    "pixelStyles": {
+      "label": "像素风格",
+      "polished": { "title": "精美像素风格", "description": "细腻色阶，保留关键细节。" },
+      "stardew": { "title": "星露谷风格", "description": "温暖的田园配色，适合植物和静物。" },
+      "retro": { "title": "复古游戏风格", "description": "少色、高对比，保留细微网点。" },
+      "chibi": { "title": "Q 版像素风格", "description": "明快色块，适合头像和宠物。" },
+      "sprite": { "title": "像素小人风格", "description": "清晰描边，适合单人角色图。" }
+    },
+    "styleColorHint": "按风格推荐色数。实际用色不会超过这个上限。",
+    "styleBackgroundHint": "只移除连到边缘、且能可靠区分的纯色背景；主体与背景颜色接近时保留整图。背景复杂时，先裁出主体或到编辑器手动清理。",
+    "backgroundTolerance": "背景容差",
+    "backgroundToleranceHint": "与边缘相连、颜色相近的格子会被当作背景。带阴影的浅色背景可以调高；主体与背景颜色接近时请调低，或关闭自动移除背景。",
+    "backgroundKeptHint": "背景与主体的颜色太接近，这次没有自动移除背景。可以调高背景容差再试，或关闭自动移除背景。",
+    "backgroundNotSimpleHint": "背景不是单一颜色（或边缘带透明区域），这次没有自动移除。可以先裁出主体，或到编辑器里手动清理。",
+    "styleProcessing": "正在生成{{style}}图纸",
+    "cancelGeneration": "取消生成",
+    "generationFailed": "没能生成图纸。请重试，或换一张较小的图片。",
+    "sourcePreview": "原图预览",
+    "patternPreview": "{{width}} × {{height}} 格图纸预览",
+    "beadTotal": "{{count}} 颗拼豆",
+    "blankTotal": "{{count}} 个空白格",
+    "staleResult": "参数已变化，请重新生成。",
+    "regenerateWithSettings": "按新设置重新生成",
+    "moreActions": "更多操作",
+    "enterEditorHint": "在编辑器里修整轮廓、清理杂色或局部改色。",
+    "emptyPattern": "没有可用的拼豆格。请换一张图，或关闭自动移除背景再试。",
+    "mostlyBlankPattern": "空白格较多。可在编辑器里裁切，或关闭自动移除背景后再生成。",
     "zoomPreview": "放大查看",
     "zoomHint": "点击任意处关闭",
     "dragDrop": "拖拽图片到这里",
@@ -1667,6 +1700,7 @@
     "sourceKinds": {
       "blank": "空白新建",
       "photo-quantized": "照片转换",
+      "pixel-art-quantized": "Q 版像素画",
       "chart-import": "图片识别",
       "native-file": "导入的文件",
       "gallery-copy": "图库复制",
@@ -2274,6 +2308,9 @@
     "title": "图纸编辑",
     "palette": "色卡",
     "beadCount": "{{n}} 颗",
+    "generatedFrom": "{{style}}生成",
+    "generatedHint": "生成时用色 {{colors}} 色，平均色差 {{deltaE}}",
+    "generationSummary": "{{style}} · 生成时 {{colors}} 色 · 平均色差 {{deltaE}}",
     "export": "导出",
     "emptyCanvas": "画布是空的",
     "finish": "完成",
@@ -2325,8 +2362,7 @@
     "previewAfter": "处理后",
     "confirmExecute": "确认执行",
     "reduceExplainer": "照片转换常常带出几十种相近颜色。合并相近色会把相似颜色并成一种：图案几乎看不出变化、用豆总数不变，但需要买的颜色种类立刻变少。"
-  }
-,
+  },
   "toolsPage": {
     "faqTitle": "常见问题",
     "relatedTutorials": "相关教程",

@@ -21,16 +21,10 @@ import WorkThumbnail from '../../features/gallery/components/WorkThumbnail'
 import ShareWorkDialog from '../../features/sharing/ShareWorkDialog'
 import { useDialogA11y } from '../../hooks/useDialogA11y'
 import { useScrollLock } from '../../hooks/useScrollLock'
+import { SOURCE_KINDS } from '../../services/project/projectModel'
 
-/** 来源类别 → i18n 后缀;旧作品没有该字段时不显示徽标 */
-const SOURCE_KINDS = [
-  'blank',
-  'photo-quantized',
-  'chart-import',
-  'native-file',
-  'gallery-copy',
-  'shared-copy',
-]
+// legacy-work 是读取回退值，并非真实来源，不展示徽标。
+const BADGE_SOURCE_KINDS = SOURCE_KINDS.filter(kind => kind !== 'legacy-work')
 
 /** 分享只针对云端作品:works 表主键是 UUID;本地遗留 id(如 p-xxx)无法通过 RPC 校验 */
 const CLOUD_ID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
@@ -182,7 +176,7 @@ export default function ProfileWorksSection({
                       {w && h ? `${w} × ${h}` : ''}
                       {date ? <span className="pf-work-date">{date}</span> : null}
                     </span>
-                    {work.sourceKind && SOURCE_KINDS.includes(work.sourceKind) ? (
+                    {work.sourceKind && BADGE_SOURCE_KINDS.includes(work.sourceKind) ? (
                       <span className={`pf-work-source source-${work.sourceKind}`}>
                         {t(`gallery.workSource.${work.sourceKind}`, '')}
                       </span>

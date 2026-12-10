@@ -4,6 +4,7 @@ import { supabase } from '../services/supabase'
 import { useToast } from '../components/Toast'
 import { normalizeLegacyWork } from '../services/project/adapters'
 import { PROJECT_SCHEMA_VERSION } from '../services/project/projectModel'
+import { normalizeGenerationRecord } from '../services/project/generationRecord'
 import {
   listWorks,
   saveWorkRecord,
@@ -67,6 +68,8 @@ const rowToWork = row =>
     sourceTemplateId: row.source_template_id ?? null,
     // 来源类别(迁移 0024):旧行没有该列 → null,由适配层按 legacy-work 处理
     sourceKind: row.source_kind ?? null,
+    // 生成记录(迁移 0045):旧行没有该列 → null;形状不对的记录当作没有。
+    generation: normalizeGenerationRecord(row.generation),
   })
 const workToRow = (w, { includeMetadata = true } = {}) => {
   const row = {
@@ -92,14 +95,18 @@ const workToRow = (w, { includeMetadata = true } = {}) => {
   }
   // 项目模型版本:每行都写,用于将来判断某行是哪个版本写出来的(升级/迁移依据)。
   row.schema_version = PROJECT_SCHEMA_VERSION
+  // 生成记录(迁移 0045):同样只在有值时发送,普通保存不依赖 0045 是否已执行。
+  if (w.generation) {
+    row.generation = w.generation
+  }
   return row
 }
 
 /**
- * 判断错误是否「目标列不存在」(迁移 0024 尚未执行)。
+ * 判断错误是否「目标列不存在」(迁移 0024 / 0045 尚未执行)。
  *
- * 0024 只是元数据列,缺列不应让用户连作品都保存不了 —— 这种情况下退化为
- * 不写元数据再试一次,数据本体(canvas_data/尺寸/色卡)照常落库。
+ * 0024、0045 只是元数据列,缺列不应让用户连作品都保存不了 —— 这种情况下
+ * 退化为不写元数据再试一次,数据本体(canvas_data/尺寸/色卡)照常落库。
  * PostgREST 报 PGRST204(列不存在)/ 42703(undefined_column),文本里带列名。
  */
 const isMissingMetadataColumn = error => {
@@ -107,8 +114,24 @@ const isMissingMetadataColumn = error => {
   const code = String(error.code || '')
   const text = `${error.message || ''} ${error.details || ''}`
   if (code !== 'PGRST204' && code !== '42703') return false
-  return /source_kind|schema_version|visibility/.test(text)
+  return /source_kind|schema_version|visibility|generation/.test(text)
 }
+
+/**
+ * 判断错误是否「来源类别不在数据库约束允许的集合里」。
+ *
+ * 新增来源类别要先有迁移(0044 放开 pixel-art-quantized)才能写入。前端若先于
+ * 迁移到达,带着新来源的作品会被 works_source_kind_check 拒绝 —— 与缺列同理,
+ * 来源是附加信息,作品本体必须照常落库。只认这一个约束:其它约束报 23514
+ * 说明数据本身有问题,重试也不会成功。
+ */
+const isUnsupportedSourceKind = error => {
+  if (!error) return false
+  return String(error.code || '') === '23514' && /works_source_kind_check/.test(String(error.message || ''))
+}
+
+/** 元数据暂时写不进去(缺列,或来源类别未被约束接受):去掉元数据重试 */
+const isMetadataUnavailable = error => isMissingMetadataColumn(error) || isUnsupportedSourceKind(error)
 // 登录迁移去重键:与 0017_works.sql 的唯一索引 (user_id, saved_at, name) 对应
 const dedupKey = w => `${w.savedAt}|${w.name}`
 
@@ -250,8 +273,8 @@ export function useSavedWorks(user, { cloudActive = true } = {}) {
                 )
                 .select()
             let { data: pushed, error: insErr } = await pushRows(toPush.map(w => workToRow(w)))
-            // 迁移 0024 未执行:去掉元数据列重试,作品本体照常迁移
-            if (insErr && isMissingMetadataColumn(insErr)) {
+            // 元数据列缺失或来源类别未被约束接受:去掉元数据重试,作品本体照常迁移
+            if (insErr && isMetadataUnavailable(insErr)) {
               ;({ data: pushed, error: insErr } = await pushRows(
                 toPush.map(w => workToRow(w, { includeMetadata: false }))
               ))
@@ -363,8 +386,8 @@ export function useSavedWorks(user, { cloudActive = true } = {}) {
               .select()
               .single()
           let { data, error } = await insert(true)
-          // 迁移 0024 未执行:退化为不写元数据重试,作品本体不能因此存不下来
-          if (error && isMissingMetadataColumn(error)) {
+          // 元数据列缺失或来源类别未被约束接受:退化为不写元数据重试,作品本体不能因此存不下来
+          if (error && isMetadataUnavailable(error)) {
             ;({ data, error } = await insert(false))
           }
           if (error) throw error

@@ -6,8 +6,7 @@
 --   supabase db reset
 --   supabase test db
 --
--- 本轮状态:**NOT RUN** —— 本机未安装 Docker / 未启动 Supabase 本地栈。
--- 交付时不得把本文件引用为「已验证通过」。
+-- 状态:已在本地 Supabase 栈通过(2026-12-07,数据库按线上授权状态复刻后)。
 --
 -- 写法说明:所有「以 anon / authenticated 身份执行」的动作都放进 DO 块,
 -- 在块内 set local role 并捕获结果到临时表,断言统一由 postgres 角色完成 ——
@@ -88,8 +87,24 @@ select is(
 );
 
 -- ── 2. GRANT 矩阵(静态权限,与 RLS 无关) ──────────────────
-select is(has_table_privilege('anon', 'public.works', 'SELECT'), false,
-  'anon 没有 works SELECT');
+-- works 的表级 SELECT 取决于环境:线上项目按旧版默认权限给了 anon 表权限,靠 RLS 拦行;
+-- 新版 CLI 的本地栈默认不给表权限。断言真正的安全性质——匿名读不到任何作品行。
+do $$
+declare
+  v_count bigint;
+begin
+  set local role anon;
+  select count(*) into v_count from public.works;
+  reset role;
+  insert into t_results values ('anon_works_read', v_count::text);
+exception when others then
+  reset role;
+  insert into t_results values ('anon_works_read', sqlstate);
+end $$;
+select ok(
+  (select v from t_results where k = 'anon_works_read') in ('0', '42501'),
+  'anon 读不到作品(无表权限,或 RLS 拦下)'
+);
 select is(has_table_privilege('anon', 'public.work_shares', 'INSERT'), false,
   'anon 不能插入 work_shares');
 select is(has_table_privilege('authenticated', 'public.work_shares', 'UPDATE'), false,

@@ -719,6 +719,7 @@
     "workSource": {
       "blank": "新規作成",
       "photo-quantized": "写真から図案",
+      "pixel-art-quantized": "ドット絵風",
       "chart-import": "図案取り込み",
       "native-file": "ファイル取り込み",
       "gallery-copy": "ギャラリーから複製",
@@ -908,6 +909,38 @@
   },
   "quantizer": {
     "title": "画像をビードに",
+    "renderMode": {
+      "label": "図案モード",
+      "photo": { "title": "元画像に忠実", "description": "元画像の明暗、色、細部を残します。" },
+      "chibi": { "title": "ドット絵風", "description": "色を絞り、輪郭を際立たせてドット絵の図案にします。" }
+    },
+    "pixelStyles": {
+      "label": "ドット絵スタイル",
+      "polished": { "title": "繊細なドット絵", "description": "自然な陰影と細部を残します。" },
+      "stardew": { "title": "スターデュー風", "description": "植物や静物に合う、温かみのある配色。" },
+      "retro": { "title": "レトロゲーム風", "description": "少ない色と強い明暗差、控えめな網点。" },
+      "chibi": { "title": "ちびキャラ風", "description": "人物やペットに合う、明るい色面。" },
+      "sprite": { "title": "キャラスプライト", "description": "一人のキャラクターをくっきりした輪郭で。" }
+    },
+    "styleColorHint": "色数はスタイルに合わせて提案されます。実際の使用色数はこの値以下です。",
+    "styleBackgroundHint": "端につながる単色背景のうち、確実に判定できるものだけを除去します。被写体と背景の色が近い場合は画像全体を保持します。複雑な背景は切り抜くか、エディターで整えてください。",
+    "backgroundTolerance": "背景の許容差",
+    "backgroundToleranceHint": "端につながる似た色のマスを背景として扱います。影のある淡い背景では上げてください。被写体と背景の色が近い場合は下げるか、背景の自動削除をオフにしてください。",
+    "backgroundKeptHint": "被写体と背景の色が近いため、背景は除去されませんでした。背景の許容差を上げて再試行するか、背景の自動削除をオフにしてください。",
+    "backgroundNotSimpleHint": "背景が単色でない（または縁に透明部分がある）ため、今回は自動で除去しませんでした。被写体を切り抜くか、エディタで手動で整理してください。",
+    "styleProcessing": "{{style}}の図案を生成中",
+    "cancelGeneration": "生成を中止",
+    "generationFailed": "図案を生成できませんでした。もう一度試すか、小さい画像を選んでください。",
+    "sourcePreview": "元画像のプレビュー",
+    "patternPreview": "{{width}} × {{height}} マスの図案プレビュー",
+    "beadTotal": "ビーズ {{count}} 個",
+    "blankTotal": "空白 {{count}} マス",
+    "staleResult": "設定が変わりました。図案をもう一度生成してください。",
+    "regenerateWithSettings": "新しい設定で生成",
+    "moreActions": "その他の操作",
+    "enterEditorHint": "エディターで輪郭や不要な色を整え、一部のマスの色を変えられます。",
+    "emptyPattern": "配置できるビーズがありません。画像を変えるか、背景除去をオフにしてみてください。",
+    "mostlyBlankPattern": "空白が多い図案です。エディターで切り抜くか、背景除去をオフにして再生成してください。",
     "zoomPreview": "拡大表示",
     "zoomHint": "タップで閉じる",
     "dragDrop": "画像をここにドロップ",
@@ -1667,6 +1700,7 @@
     "sourceKinds": {
       "blank": "新規作成",
       "photo-quantized": "写真から変換",
+      "pixel-art-quantized": "ドット絵風",
       "chart-import": "画像から認識",
       "native-file": "取り込んだファイル",
       "gallery-copy": "ギャラリーから複製",
@@ -2274,6 +2308,9 @@
     "title": "図案エディタ",
     "palette": "カラー",
     "beadCount": "{{n}} 個",
+    "generatedFrom": "{{style}}で生成",
+    "generatedHint": "生成時の使用色 {{colors}} 色、平均色差 {{deltaE}}",
+    "generationSummary": "{{style}}・生成時 {{colors}} 色・平均色差 {{deltaE}}",
     "export": "書き出し",
     "emptyCanvas": "キャンバスは空です",
     "finish": "完了",
@@ -2325,8 +2362,7 @@
     "previewAfter": "変更後",
     "confirmExecute": "実行",
     "reduceExplainer": "写真の変換では数十色の近似色が出がちです。類似色を統合すると、見た目もビーズ総数もほぼそのままで、購入する色の種類を減らせます。"
-  }
-,
+  },
   "toolsPage": {
     "faqTitle": "よくある質問",
     "relatedTutorials": "関連チュートリアル",

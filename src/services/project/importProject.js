@@ -19,7 +19,13 @@
  *      这是项目既有协议,不额外新增格式。
  */
 
-import { normalizeProject, validateProject, PROJECT_ERROR_CODES, PROJECT_SCHEMA_VERSION, SOURCE_KINDS } from './projectModel'
+import {
+  normalizeProject,
+  validateProject,
+  PROJECT_ERROR_CODES,
+  PROJECT_SCHEMA_VERSION,
+  SOURCE_KINDS,
+} from './projectModel'
 import { legacyWorkToProject } from './adapters'
 import { normalizeCustomTemplate } from '../../data/templates'
 
@@ -36,13 +42,13 @@ export const MAX_IMPORT_ITEMS = 50
 
 /** 导入层错误码(与 projectModel 的校验错误码并列,前缀区分来源) */
 export const IMPORT_ERROR_CODES = Object.freeze({
-  EMPTY: 'empty',                       // 空文本 / 空文件
-  FILE_TOO_LARGE: 'fileTooLarge',       // 超过 MAX_IMPORT_BYTES
-  TOO_MANY_ITEMS: 'tooManyItems',       // 数组超过 MAX_IMPORT_ITEMS
-  JSON_PARSE: 'jsonParse',              // JSON.parse 失败
-  NOT_JSON: 'notJson',                  // 文件扩展名/MIME 不是 JSON(读取前拒绝)
-  UNRECOGNIZED: 'unrecognized',         // 既不是项目也不是模板
-  TEMPLATE_INVALID: 'templateInvalid',  // 模板协议校验失败
+  EMPTY: 'empty', // 空文本 / 空文件
+  FILE_TOO_LARGE: 'fileTooLarge', // 超过 MAX_IMPORT_BYTES
+  TOO_MANY_ITEMS: 'tooManyItems', // 数组超过 MAX_IMPORT_ITEMS
+  JSON_PARSE: 'jsonParse', // JSON.parse 失败
+  NOT_JSON: 'notJson', // 文件扩展名/MIME 不是 JSON(读取前拒绝)
+  UNRECOGNIZED: 'unrecognized', // 既不是项目也不是模板
+  TEMPLATE_INVALID: 'templateInvalid', // 模板协议校验失败
   LEGACY_UNSUPPORTED: 'legacyUnsupported', // 旧作品形状但缺少必要字段
 })
 
@@ -50,20 +56,22 @@ const err = (code, detail) => (detail === undefined ? { code } : { code, detail 
 
 /** 判断是否「像」一个项目对象(有 grid 或 schemaVersion) */
 function looksLikeProject(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-    && (value.grid != null || value.schemaVersion != null)
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    (value.grid != null || value.schemaVersion != null)
+  )
 }
 
 /** 判断是否「像」模板协议(有 pattern 数组) */
 function looksLikeTemplate(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-    && Array.isArray(value.pattern)
+  return !!value && typeof value === 'object' && !Array.isArray(value) && Array.isArray(value.pattern)
 }
 
 /** 判断是否「像」旧作品(有 canvasData 数组) */
 function looksLikeLegacyWork(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-    && Array.isArray(value.canvasData)
+  return !!value && typeof value === 'object' && !Array.isArray(value) && Array.isArray(value.canvasData)
 }
 
 /**
@@ -154,9 +162,8 @@ export function parseImportText(text, options = {}) {
     return { ok: false, errors: [err(IMPORT_ERROR_CODES.EMPTY)] }
   }
   // 按 UTF-8 字节估算(中文 3 字节),不依赖 TextEncoder 在旧环境的存在性
-  const byteLength = typeof TextEncoder !== 'undefined'
-    ? new TextEncoder().encode(text).length
-    : text.length * 2
+  const byteLength =
+    typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(text).length : text.length * 2
   if (byteLength > maxBytes) {
     return { ok: false, errors: [err(IMPORT_ERROR_CODES.FILE_TOO_LARGE, String(byteLength))] }
   }
@@ -241,7 +248,10 @@ export function projectToImportWork(project, options = {}) {
     savedAt: options.savedAt || project.updatedAt || project.createdAt || new Date().toISOString(),
     // 导入来源:随作品一起持久化,重新打开时仍能区分「导入 / 图库复制 / 手绘」。
     // 只接受白名单值 —— 文件内容不可信,不能让任意字符串进存储层。
-    sourceKind: SOURCE_KINDS.includes(kind) ? kind : 'native-file',
+    // legacy-work 是读取时补的默认值,不是真实来源,写回数据库会被约束拒绝。
+    sourceKind: SOURCE_KINDS.includes(kind) && kind !== 'legacy-work' ? kind : 'native-file',
+    // 生成记录已在 normalizeProject 里逐字段校验过,形状对不上时为 null、不写出。
+    ...(project.source?.generation ? { generation: project.source.generation } : {}),
   }
 }
 
