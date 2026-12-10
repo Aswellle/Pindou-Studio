@@ -19,6 +19,7 @@ import {
   statisticSteps,
   styleDitheringSteps,
 } from './pixelGridQuantizer.js'
+import { simplifyRegionSteps, structuralOutlineSteps } from './pixelRegionStages.js'
 import { drainSteps } from './stepRunner.js'
 
 export function runPixelArtEngine(args) {
@@ -63,6 +64,14 @@ export function* pixelArtEngineSteps({
         alphaBlankThreshold: threshold,
       })).labels
       onStage('cleanup')
+    }
+    if (stages.has('simplify')) {
+      labels = yield* simplifyRegionSteps(labels, features, subset.oklab, costs, settings)
+      onStage('simplify')
+    }
+    if (stages.has('outline')) {
+      labels = yield* structuralOutlineSteps(labels, features, subset.oklab, settings)
+      onStage('outline')
     }
   }
   const statistics = yield* statisticSteps(labels, subset.colors, features, costs)

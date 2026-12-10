@@ -337,7 +337,7 @@ export function* styleColorTransformSteps(features, settings, adjustments = {}) 
       l = Math.round(l * (levels - 1)) / (levels - 1)
     }
     // 亮度是用户级调整,放在色阶量化之后,避免刚好卡在档位边界时完全无效。
-    l = clamp01(l + brightnessShift)
+    l = clamp01(l + brightnessShift + (settings.brightness ?? 0))
     // 轮廓强度只压暗主体外缘,不生成黑色描边,也不把内部色边整片加深。
     l = clamp01(l - darken)
     return [l, aa, bb]

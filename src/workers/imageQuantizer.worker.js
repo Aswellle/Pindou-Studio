@@ -1610,7 +1610,13 @@ function* pixelStyleSteps(source, width, height, palette, options, qualityMode, 
   reportProgress(30)
 
   const pipeline = new Set(preset.pipeline)
-  const smoothed = pipeline.has('smooth') ? yield* smoothGridFeatureSteps(features, settings) : features
+  let smoothed = features
+  if (pipeline.has('smooth')) {
+    smoothed = yield* smoothGridFeatureSteps(features, settings)
+    // Q 版要求大色块与干净肤色:再做一遍同参数的边缘感知平滑,把照片纹理
+    // 压成平涂;边缘由 edgeProtection 保护,不会把五官糊掉。
+    if (preset.id === 'chibi') smoothed = yield* smoothGridFeatureSteps(smoothed, settings)
+  }
   const styled = yield* styleColorTransformSteps(smoothed, settings, {
     brightness: options.brightness,
     contrast: options.contrast,

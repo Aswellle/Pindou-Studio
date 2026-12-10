@@ -10,7 +10,7 @@
  * (单个风格)或 `PIXEL_ENGINE_VERSION`(全引擎),并进入 settingsFingerprint。
  */
 
-export const PIXEL_ENGINE_VERSION = 2
+export const PIXEL_ENGINE_VERSION = 3
 
 export const PIXEL_STYLE_IDS = Object.freeze(['polished', 'stardew', 'retro', 'chibi', 'sprite'])
 
@@ -27,6 +27,8 @@ export const PIXEL_STYLE_STAGES = Object.freeze([
   'dither',
   'optimize',
   'cleanup',
+  'simplify',
+  'outline',
   'validate',
 ])
 
@@ -35,6 +37,7 @@ const DITHER_MODES = Object.freeze(['none', 'floyd-steinberg', 'bayer-4x4'])
 const DITHER_POLICIES = Object.freeze(['full', 'selective'])
 const ALPHA_POLICIES = Object.freeze(['preserve-alpha', 'composite'])
 const SUBJECT_POLICIES = Object.freeze(['preserve', 'optional-mask', 'alpha-bounds'])
+const OUTLINE_MODES = Object.freeze(['none', 'silhouette', 'structure'])
 
 const SETTINGS = {
   polished: {
@@ -56,6 +59,9 @@ const SETTINGS = {
     alphaBlankThreshold: 0.35,
     subjectPolicy: 'preserve',
     spritePaddingCells: 0,
+    regionMinCells: 2,
+    detailProtection: 0.14,
+    outlineMode: 'none',
   },
   stardew: {
     maxColors: 28,
@@ -67,15 +73,18 @@ const SETTINGS = {
     ditherPolicy: 'selective',
     ditherStrength: 0.16,
     regionMergeStrength: 0.34,
-    contrast: 1.03,
+    contrast: 1.04,
     brightness: 0,
-    chromaScale: 1.04,
-    warmth: 0.01,
+    chromaScale: 1.08,
+    warmth: 0.025,
     toneLevels: null,
     alphaPolicy: 'preserve-alpha',
     alphaBlankThreshold: 0.35,
     subjectPolicy: 'preserve',
     spritePaddingCells: 0,
+    regionMinCells: 3,
+    detailProtection: 0.12,
+    outlineMode: 'silhouette',
   },
   retro: {
     maxColors: 16,
@@ -84,38 +93,44 @@ const SETTINGS = {
     edgeProtection: 0.96,
     outlineStrength: 0.88,
     ditherMode: 'bayer-4x4',
-    ditherPolicy: 'full',
-    ditherStrength: 0.55,
+    ditherPolicy: 'selective',
+    ditherStrength: 0.7,
     regionMergeStrength: 0.1,
-    contrast: 1.06,
+    contrast: 1.1,
     brightness: 0,
-    chromaScale: 1.05,
+    chromaScale: 1.1,
     warmth: 0.0,
     toneLevels: 6,
     alphaPolicy: 'preserve-alpha',
     alphaBlankThreshold: 0.35,
     subjectPolicy: 'preserve',
     spritePaddingCells: 0,
+    regionMinCells: 2,
+    detailProtection: 0.12,
+    outlineMode: 'structure',
   },
   chibi: {
     maxColors: 24,
     samplingQuality: 'standard',
-    smoothingStrength: 0.3,
+    smoothingStrength: 0.4,
     edgeProtection: 0.92,
     outlineStrength: 0.66,
     ditherMode: 'none',
     ditherPolicy: 'selective',
     ditherStrength: 0.06,
     regionMergeStrength: 0.38,
-    contrast: 1.02,
-    brightness: 0,
-    chromaScale: 1.07,
+    contrast: 1.05,
+    brightness: 0.02,
+    chromaScale: 1.06,
     warmth: 0.0,
-    toneLevels: 6,
+    toneLevels: null,
     alphaPolicy: 'preserve-alpha',
     alphaBlankThreshold: 0.35,
     subjectPolicy: 'preserve',
     spritePaddingCells: 0,
+    regionMinCells: 4,
+    detailProtection: 0.15,
+    outlineMode: 'silhouette',
   },
   sprite: {
     maxColors: 18,
@@ -129,13 +144,16 @@ const SETTINGS = {
     regionMergeStrength: 0.4,
     contrast: 1.06,
     brightness: 0,
-    chromaScale: 1.0,
+    chromaScale: 1.06,
     warmth: 0.0,
     toneLevels: 6,
     alphaPolicy: 'preserve-alpha',
     alphaBlankThreshold: 0.45,
     subjectPolicy: 'optional-mask',
     spritePaddingCells: 1,
+    regionMinCells: 3,
+    detailProtection: 0.15,
+    outlineMode: 'structure',
   },
 }
 
@@ -195,11 +213,68 @@ const LEGACY = {
 
 // 风格差异必须体现在阶段组合与参数上,而不只是 maxColors。
 const PIPELINES = {
-  polished: ['features', 'style', 'smooth', 'palette', 'assign', 'dither', 'optimize', 'cleanup', 'validate'],
-  stardew: ['features', 'style', 'smooth', 'palette', 'assign', 'dither', 'optimize', 'cleanup', 'validate'],
-  retro: ['features', 'style', 'palette', 'assign', 'dither', 'optimize', 'cleanup', 'validate'],
-  chibi: ['features', 'style', 'smooth', 'palette', 'assign', 'optimize', 'cleanup', 'validate'],
-  sprite: ['features', 'style', 'smooth', 'palette', 'assign', 'optimize', 'cleanup', 'validate'],
+  polished: [
+    'features',
+    'style',
+    'smooth',
+    'palette',
+    'assign',
+    'dither',
+    'optimize',
+    'cleanup',
+    'simplify',
+    'outline',
+    'validate',
+  ],
+  stardew: [
+    'features',
+    'style',
+    'smooth',
+    'palette',
+    'assign',
+    'dither',
+    'optimize',
+    'cleanup',
+    'simplify',
+    'outline',
+    'validate',
+  ],
+  retro: [
+    'features',
+    'style',
+    'palette',
+    'assign',
+    'dither',
+    'optimize',
+    'cleanup',
+    'simplify',
+    'outline',
+    'validate',
+  ],
+  chibi: [
+    'features',
+    'style',
+    'smooth',
+    'palette',
+    'assign',
+    'optimize',
+    'cleanup',
+    'simplify',
+    'outline',
+    'validate',
+  ],
+  sprite: [
+    'features',
+    'style',
+    'smooth',
+    'palette',
+    'assign',
+    'optimize',
+    'cleanup',
+    'simplify',
+    'outline',
+    'validate',
+  ],
 }
 
 const CONSTRAINTS = Object.freeze({
@@ -217,9 +292,11 @@ function freezePreset(preset) {
 }
 
 // 风格版本:默认参数变化后递增,旧结果凭 styleVersion 与 settingsFingerprint 即可识别为过期。
-// retro / chibi / sprite 的明度档位按真实人像校准为 6 档:4 档会把浅肤色压成灰色,
-// 5 档的档位边界正好落在浅色背景与高光里(出现白 / 灰两段背景和脸部白斑),版本为 3。
-const VERSIONS = Object.freeze({ polished: 2, stardew: 2, retro: 3, chibi: 3, sprite: 3 })
+// retro / sprite 的明度档位按真实人像校准为 6 档:4 档会把浅肤色压成灰色,5 档的
+// 档位边界正好落在浅色背景与高光里(出现白 / 灰两段背景和脸部白斑),版本为 3。
+// chibi 从第 4 版起不再做全局档位量化,改用更强的边缘感知平滑 + 区域简化得到平涂色块,
+// 这与双次平滑一起进入指纹;同时增加区域简化与结构轮廓阶段,并拉开五种风格的颜色差异。
+const VERSIONS = Object.freeze({ polished: 3, stardew: 3, retro: 4, chibi: 4, sprite: 4 })
 
 const PRESETS = {}
 for (const id of PIXEL_STYLE_IDS) {
@@ -264,6 +341,8 @@ const NUMBER_RANGES = {
   warmth: [-0.03, 0.03, false],
   alphaBlankThreshold: [0, 1, false],
   spritePaddingCells: [0, 8, true],
+  regionMinCells: [1, 12, true],
+  detailProtection: [0, 0.5, false],
 }
 
 const ENUM_RANGES = {
@@ -272,6 +351,7 @@ const ENUM_RANGES = {
   ditherPolicy: DITHER_POLICIES,
   alphaPolicy: ALPHA_POLICIES,
   subjectPolicy: SUBJECT_POLICIES,
+  outlineMode: OUTLINE_MODES,
 }
 
 function clampNumber(key, value) {

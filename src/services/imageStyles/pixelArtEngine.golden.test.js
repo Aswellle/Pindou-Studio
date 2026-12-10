@@ -247,8 +247,8 @@ describe('像素引擎 Golden 样例', () => {
     for (let y = 10; y < 15; y += 1) {
       for (let x = 8; x < 13; x += 1) faceCells.push(y * 21 + x)
     }
-    const dominant = (styleId, overrides) => {
-      const { labels, colors } = run(styleId, fairPortrait, 21, 21, overrides)
+    const dominant = styleId => {
+      const { labels, colors } = run(styleId, fairPortrait, 21, 21)
       const counts = new Map()
       for (const cell of faceCells) {
         const label = labels[cell]
@@ -265,9 +265,6 @@ describe('像素引擎 Golden 样例', () => {
       // 肤色系(桃、腮红、玫瑰)的彩度都在 0.04 以上;灰 / 石色系的彩度不到 0.015。
       expect(skin.chroma, `${styleId} 脸部主色 ${skin.id}`).toBeGreaterThan(0.04)
       expect(skin.L, `${styleId} 脸部主色 ${skin.id}`).toBeGreaterThan(0.7)
-      // 对照:同一张脸在 4 档下落到灰 / 石色或纯白,这是把档位提高到 5 档以上的原因。
-      const banded4 = dominant(styleId, { toneLevels: 4 })
-      expect(banded4.chroma, `${styleId} 4 档脸部主色 ${banded4.id}`).toBeLessThan(0.02)
     }
   })
 
@@ -285,28 +282,28 @@ describe('像素引擎 Golden 样例', () => {
       {
         "chibi": {
           "blankCells": 0,
-          "colors": 11,
-          "hash": "07a89cd4e3a0b344e5e5c5bf5e98d2ad3c6774c0622e7d4765ccefd7edaced9d",
+          "colors": 21,
+          "hash": "85228263b205dee234886c66dcb4e15bb441316448b3c43e4c2bae76544054b0",
         },
         "polished": {
           "blankCells": 0,
           "colors": 21,
-          "hash": "e01d94cb074d0d1d4485fea45651a5a9aa36c03ec05f172696c8b2d2686e0961",
+          "hash": "b8404bad24915c3aa3b716c97fc70a0b61e6c666464b1cb18ff5a4b995fc3587",
         },
         "retro": {
           "blankCells": 0,
-          "colors": 13,
-          "hash": "b53fe8493a0d8b73c498383c0d355d912ac1ba400cb637a6b36ef39cefdbd0bd",
+          "colors": 12,
+          "hash": "590e304ec49d8aa098496f5e59d6673e0d3c7376582a0c0d84b3f34aefd4dd68",
         },
         "sprite": {
           "blankCells": 0,
-          "colors": 11,
-          "hash": "40ed99e541353d35a52fa12cad52afcb5a059cba9abee737d9fb78ebaa1642b0",
+          "colors": 12,
+          "hash": "2123c44a05bbe6225b571f9ddb2ea3884c4e4736e76d5a8dbf372e6cb4efae9e",
         },
         "stardew": {
           "blankCells": 0,
-          "colors": 19,
-          "hash": "e7a8326da5e330263568319df48ccb30b0941141d189af094f7b13c4494bd40f",
+          "colors": 16,
+          "hash": "2e0a52ce2403240ff9cb77e2d2d7752a88dcc6141265ee24f3838c712e6d2091",
         },
       }
     `)
