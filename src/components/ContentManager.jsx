@@ -24,6 +24,7 @@ import {
   checkContentHealth,
   localizedContentText,
 } from '../services/gallery/contentModel'
+import './ContentManager.css'
 
 const LANGS = [
   { code: 'en', label: 'English' },
