@@ -12,7 +12,7 @@ import {
 /**
  * Gallery URL 状态契约(重构文档 04 §2)。
  *
- * feed 是新参数:非法值归一化 featured、默认不写入 URL、切换用 push
+ * feed 是新参数:非法值归一化 latest、默认(latest)不写入 URL、切换用 push
  * (后退可回上一 feed)。q/cat/diff/colors 的语义与写入行为保持不变,
  * 主题页/合集页复用本 hook 时忽略 feed。
  */
@@ -24,7 +24,7 @@ function wrapper(initialEntry = '/gallery') {
 }
 
 describe('normalizeGalleryFeed', () => {
-  it('合法值原样返回,非法/缺失值归一化为 featured', () => {
+  it('合法值原样返回,非法/缺失值归一化为默认 latest', () => {
     for (const value of GALLERY_FEEDS) {
       expect(normalizeGalleryFeed(value)).toBe(value)
     }
@@ -37,23 +37,23 @@ describe('normalizeGalleryFeed', () => {
 })
 
 describe('useGalleryQuery · feed 解析', () => {
-  it('默认 featured,地址栏没有 feed 参数', () => {
+  it('默认 latest,地址栏没有 feed 参数', () => {
     const { result } = renderHook(() => useGalleryQuery(), { wrapper: wrapper('/gallery') })
-    expect(result.current.feed).toBe('featured')
+    expect(result.current.feed).toBe('latest')
   })
 
-  it.each(['popular', 'latest'])('?feed=%s 正确解析', value => {
+  it.each(['popular', 'featured'])('?feed=%s 正确解析', value => {
     const { result } = renderHook(() => useGalleryQuery(), {
       wrapper: wrapper(`/gallery?feed=${value}`),
     })
     expect(result.current.feed).toBe(value)
   })
 
-  it('非法 feed 值归一化为 featured(不崩溃、不写回)', () => {
+  it('非法 feed 值归一化为 latest(不崩溃、不写回)', () => {
     const { result } = renderHook(() => useGalleryQuery(), {
       wrapper: wrapper('/gallery?feed=hacked&view=works'),
     })
-    expect(result.current.feed).toBe('featured')
+    expect(result.current.feed).toBe('latest')
     // 旧 view 参数仍被读出,交给页面静默清理
     expect(result.current.legacyView).toBe('works')
   })
@@ -73,12 +73,17 @@ describe('useGalleryQuery · feed 写入', () => {
     expect(result.current.maxColors).toBe(12)
   })
 
-  it('切回默认 feed 时删除参数而不是写 feed=featured', () => {
-    const { result } = renderHook(() => useGalleryQuery(), {
-      wrapper: wrapper('/gallery?feed=latest'),
+  it('切到非默认 feed 写入参数,切回默认 feed(latest)时删除参数', () => {
+    const { result } = renderHook(() => ({ query: useGalleryQuery(), location: useLocation() }), {
+      wrapper: wrapper('/gallery'),
     })
-    act(() => result.current.setFeed('featured'))
-    expect(result.current.feed).toBe('featured')
+    act(() => result.current.query.setFeed('featured'))
+    expect(result.current.query.feed).toBe('featured')
+    expect(result.current.location.search).toContain('feed=featured')
+
+    act(() => result.current.query.setFeed('latest'))
+    expect(result.current.query.feed).toBe('latest')
+    expect(result.current.location.search).not.toContain('feed=')
   })
 
   it('切换 feed 写入 push 历史,浏览器后退可回到上一 feed', () => {
@@ -114,10 +119,10 @@ describe('useGalleryQuery · feed 写入', () => {
   it('非法 setFeed 值归一化,不产生脏 URL', () => {
     const { result } = renderHook(() => useGalleryQuery(), { wrapper: wrapper('/gallery') })
     act(() => result.current.setFeed('nonsense'))
-    expect(result.current.feed).toBe('featured')
-    act(() => result.current.setFeed('latest'))
+    expect(result.current.feed).toBe('latest')
+    act(() => result.current.setFeed('featured'))
     act(() => result.current.setFeed(''))
-    expect(result.current.feed).toBe('featured')
+    expect(result.current.feed).toBe('latest')
   })
 })
 
@@ -162,20 +167,22 @@ describe('useGalleryQuery · 全部图纸浏览态', () => {
   })
 
   it('browseAll 一次清空筛选并写入 browse=1 + feed=featured', () => {
-    const { result } = renderHook(() => useGalleryQuery(), {
+    const { result } = renderHook(() => ({ query: useGalleryQuery(), location: useLocation() }), {
       wrapper: wrapper('/gallery?feed=popular&q=小鸭&cat=animal&colors=12'),
     })
-    act(() => result.current.browseAll())
-    expect(result.current.browse).toBe(true)
-    expect(result.current.feed).toBe('featured')
-    expect(result.current.searchTerm).toBe('')
-    expect(result.current.category).toBe('all')
-    expect(result.current.maxColors).toBe(null)
+    act(() => result.current.query.browseAll())
+    expect(result.current.query.browse).toBe(true)
+    expect(result.current.query.feed).toBe('featured')
+    expect(result.current.location.search).toContain('browse=1')
+    expect(result.current.location.search).toContain('feed=featured')
+    expect(result.current.query.searchTerm).toBe('')
+    expect(result.current.query.category).toBe('all')
+    expect(result.current.query.maxColors).toBe(null)
   })
 
   it('切换 feed 会退出浏览态', () => {
     const { result } = renderHook(() => useGalleryQuery(), {
-      wrapper: wrapper('/gallery?browse=1'),
+      wrapper: wrapper('/gallery?browse=1&feed=featured'),
     })
     act(() => result.current.setFeed('latest'))
     expect(result.current.browse).toBe(false)
@@ -196,14 +203,26 @@ describe('useGalleryQuery · 原子清筛选', () => {
     expect(result.current.feed).toBe('featured')
   })
 
-  it('目标 feed 非默认时写入 feed,其余条件同样清空', () => {
-    const { result } = renderHook(() => useGalleryQuery(), {
+  it('目标 feed 非默认(featured)时写入 feed,其余条件同样清空', () => {
+    const { result } = renderHook(() => ({ query: useGalleryQuery(), location: useLocation() }), {
       wrapper: wrapper('/gallery?q=小鸭&cat=animal'),
     })
-    act(() => result.current.clearFiltersAndGoToFeed('latest'))
-    expect(result.current.feed).toBe('latest')
-    expect(result.current.searchTerm).toBe('')
-    expect(result.current.category).toBe('all')
+    act(() => result.current.query.clearFiltersAndGoToFeed('featured'))
+    expect(result.current.query.feed).toBe('featured')
+    expect(result.current.location.search).toContain('feed=featured')
+    expect(result.current.query.searchTerm).toBe('')
+    expect(result.current.query.category).toBe('all')
+  })
+
+  it('目标 feed 为默认(latest)时不写 feed 参数,其余条件同样清空', () => {
+    const { result } = renderHook(() => ({ query: useGalleryQuery(), location: useLocation() }), {
+      wrapper: wrapper('/gallery?feed=featured&q=小鸭&cat=animal'),
+    })
+    act(() => result.current.query.clearFiltersAndGoToFeed('latest'))
+    expect(result.current.query.feed).toBe('latest')
+    expect(result.current.location.search).not.toContain('feed=')
+    expect(result.current.query.searchTerm).toBe('')
+    expect(result.current.query.category).toBe('all')
   })
 })
 

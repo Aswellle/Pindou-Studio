@@ -114,9 +114,17 @@ const setup = (initialEntries = ['/gallery']) =>
   )
 
 describe('GalleryPage · 精选资源区块', () => {
-  it('按后台顺序展示精选资源,关系外的模板不出现', () => {
+  it('默认最新 feed 不展示策展区块(精选只在显式 feed=featured 时出现)', () => {
     galleryContentState.featuredTemplateIds = ['tpl-2', 'tpl-1']
     const { container } = setup()
+    expect(document.getElementById('gallery-tab-latest').getAttribute('aria-selected')).toBe('true')
+    expect(screen.queryByText('精选资源')).toBeNull()
+    expect(container.querySelector('.gallery-section')).toBeNull()
+  })
+
+  it('按后台顺序展示精选资源,关系外的模板不出现', () => {
+    galleryContentState.featuredTemplateIds = ['tpl-2', 'tpl-1']
+    const { container } = setup(['/gallery?feed=featured'])
     const section = container.querySelector('.gallery-section')
     expect(section).toBeTruthy()
     expect(screen.getByText('精选资源')).toBeTruthy()
@@ -129,15 +137,15 @@ describe('GalleryPage · 精选资源区块', () => {
 
   it('关系中引用了不存在/已删除的模板时跳过,不渲染断链卡片', () => {
     galleryContentState.featuredTemplateIds = ['tpl-gone', 'tpl-1', 'tpl-3']
-    const { container } = setup()
+    const { container } = setup(['/gallery?feed=featured'])
     const names = [...container.querySelectorAll('.gallery-section .template-name')].map(el => el.textContent)
     expect(names).toEqual(['鸭子', '房子'])
   })
 
   it('侧栏「全部图纸」绕过策展视图,展示关系外的全部模板', () => {
     galleryContentState.featuredTemplateIds = ['tpl-2', 'tpl-1']
-    const { container } = setup()
-    // 默认精选视图只展示人工策展的两张
+    const { container } = setup(['/gallery?feed=featured'])
+    // 精选视图只展示人工策展的两张
     expect(container.querySelectorAll('.template-card').length).toBe(2)
 
     fireEvent.click(screen.getByRole('button', { name: '全部图纸' }))
@@ -166,7 +174,7 @@ describe('GalleryPage · 精选资源区块', () => {
     galleryContentState.themeTemplateIds = new Map([['th1', []]])
 
     const { container } = render(
-      <MemoryRouter initialEntries={['/gallery']}>
+      <MemoryRouter initialEntries={['/gallery?feed=featured']}>
         <GalleryPage
           onLoadTemplate={vi.fn()}
           cloudStore={{
@@ -188,7 +196,7 @@ describe('GalleryPage · 精选资源区块', () => {
   })
 
   it('没有精选关系时整段隐藏,不渲染空标题', () => {
-    const { container } = setup()
+    const { container } = setup(['/gallery?feed=featured'])
     expect(screen.queryByText('精选资源')).toBeNull()
     expect(container.querySelector('.gallery-section')).toBeNull()
     // 精选视图无策展资源(主题/合集也为空)→ 回退完整模板网格

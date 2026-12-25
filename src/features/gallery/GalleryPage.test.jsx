@@ -61,14 +61,18 @@ const setup = (props = {}, initialEntries = ['/gallery']) =>
     </MemoryRouter>
   )
 
+// 默认 feed 是 latest(只收有可信 createdAt 的云端模板);本地/内置模板、
+// 策展视图与全量网格相关用例显式进入 featured feed。
+const FEATURED = ['/gallery?feed=featured']
+
 describe('GalleryPage V2 — 本地模式', () => {
   it('渲染全部内置模板卡片', () => {
-    const { container } = setup({ savedWorks: [] })
+    const { container } = setup({ savedWorks: [] }, FEATURED)
     expect(container.querySelectorAll('.template-card').length).toBe(TEMPLATES.length)
   })
 
   it('搜索过滤生效(无匹配时显示空状态)', () => {
-    const { container } = setup({ savedWorks: [] })
+    const { container } = setup({ savedWorks: [] }, FEATURED)
     fireEvent.change(screen.getByPlaceholderText(/搜索|模板|Search/i), {
       target: { value: 'zzz-不存在的模板' },
     })
@@ -77,7 +81,7 @@ describe('GalleryPage V2 — 本地模式', () => {
   })
 
   it('点击收藏后写入 localStorage(收藏列表本身在个人中心展示)', () => {
-    const { container } = setup({ savedWorks: [] })
+    const { container } = setup({ savedWorks: [] }, FEATURED)
     const firstCard = container.querySelector('.template-card')
     fireEvent.click(firstCard.querySelector('.favorite-btn'))
     // 与 V1 一致:内置模板 id 原样存储(数字),跨类型收藏靠 String() 协同比较
@@ -88,9 +92,12 @@ describe('GalleryPage V2 — 本地模式', () => {
   })
 
   it('图库只有模板库:不渲染收藏/作品页签,也不渲染作品卡片', () => {
-    const { container } = setup({
-      savedWorks: [{ id: 'w1', name: '我的小鸭', canvasData: [[null, '#FFD700']], gridSize: 2 }],
-    })
+    const { container } = setup(
+      {
+        savedWorks: [{ id: 'w1', name: '我的小鸭', canvasData: [[null, '#FFD700']], gridSize: 2 }],
+      },
+      FEATURED
+    )
     // 视图页签整体消失
     expect(container.querySelector('.filter-tabs')).toBeNull()
     expect(screen.queryByText(/我的作品/)).toBeNull()
@@ -105,7 +112,7 @@ describe('GalleryPage V2 — 本地模式', () => {
       {
         savedWorks: [{ id: 'w1', name: '深链接作品', canvasData: [[null, '#FFD700']], gridSize: 2 }],
       },
-      ['/gallery?view=works']
+      ['/gallery?feed=featured&view=works']
     )
 
     // 仍显示模板库,作品不出现
@@ -114,14 +121,14 @@ describe('GalleryPage V2 — 本地模式', () => {
   })
 
   it('?view= 任意值都不影响模板渲染(参数已废弃)', () => {
-    const { container } = setup({ savedWorks: [] }, ['/gallery?view=不存在的页签'])
+    const { container } = setup({ savedWorks: [] }, ['/gallery?feed=featured&view=不存在的页签'])
 
     expect(container.querySelectorAll('.template-card').length).toBe(TEMPLATES.length)
   })
 
   it('点击卡片弹出填充确认弹窗,确认后回调携带模板 pattern', () => {
     const onLoadTemplate = vi.fn()
-    const { container } = setup({ savedWorks: [], onLoadTemplate })
+    const { container } = setup({ savedWorks: [], onLoadTemplate }, FEATURED)
     fireEvent.click(container.querySelector('.template-card'))
     // 弹窗标题是模板名(内置模板取 i18n 名称);操作区含分享入口与取消
     // (弹窗经 portal 渲染到 document.body,须在 document 层查询)
@@ -162,17 +169,20 @@ describe('GalleryPage V2 — 云端模式', () => {
   })
 
   it('云端开启时只显示云端模板(与内置模板隔离)', () => {
-    const { container } = setup({ savedWorks: [], cloudStore: cloudStore() })
+    const { container } = setup({ savedWorks: [], cloudStore: cloudStore() }, FEATURED)
     expect(container.querySelectorAll('.template-card').length).toBe(1)
     expect(screen.getByText('云端小鸭')).toBeTruthy()
   })
 
   it('云端拉取失败且无缓存模板 → 显示降级横幅与重试入口', () => {
     const loadAll = vi.fn()
-    const { container } = setup({
-      savedWorks: [],
-      cloudStore: cloudStore({ templates: [], error: 'network down', loadAll }),
-    })
+    const { container } = setup(
+      {
+        savedWorks: [],
+        cloudStore: cloudStore({ templates: [], error: 'network down', loadAll }),
+      },
+      FEATURED
+    )
     expect(screen.getByText('云端模板加载失败')).toBeTruthy()
     const retry = screen.getByText('重新加载')
     fireEvent.click(retry)
@@ -206,13 +216,13 @@ describe('GalleryPage V2 — 矩形模板(M2 / R3)', () => {
   }
 
   it('卡片显示真实 W × H,而不是 size × size', () => {
-    const { container } = setup({ savedWorks: [], cloudStore: rectStore })
+    const { container } = setup({ savedWorks: [], cloudStore: rectStore }, FEATURED)
     expect(container.querySelector('.template-size').textContent).toBe('4 x 2')
   })
 
   it('载入矩形模板时回调携带真实 gridWidth/gridHeight', () => {
     const onLoadTemplate = vi.fn()
-    const { container } = setup({ savedWorks: [], cloudStore: rectStore, onLoadTemplate })
+    const { container } = setup({ savedWorks: [], cloudStore: rectStore, onLoadTemplate }, FEATURED)
     fireEvent.click(container.querySelector('.template-card'))
     fireEvent.click(screen.getByText('填充到画布'))
 
@@ -225,7 +235,7 @@ describe('GalleryPage V2 — 矩形模板(M2 / R3)', () => {
 
   it('方形模板不传 gridWidth/gridHeight(保持旧调用形态)', () => {
     const onLoadTemplate = vi.fn()
-    const { container } = setup({ savedWorks: [], onLoadTemplate })
+    const { container } = setup({ savedWorks: [], onLoadTemplate }, FEATURED)
     fireEvent.click(container.querySelector('.template-card'))
     fireEvent.click(screen.getByText('填充到画布'))
 
@@ -234,7 +244,7 @@ describe('GalleryPage V2 — 矩形模板(M2 / R3)', () => {
   })
 
   it('填充确认弹窗尺寸文案使用真实宽高', () => {
-    const { container } = setup({ savedWorks: [], cloudStore: rectStore })
+    const { container } = setup({ savedWorks: [], cloudStore: rectStore }, FEATURED)
     fireEvent.click(container.querySelector('.template-card'))
     expect(screen.getByText(/4\s*×\s*2/)).toBeTruthy()
   })
@@ -275,7 +285,7 @@ describe('GalleryPage — 模板创建分享链接', () => {
   })
 
   it('匿名点击分享入口不打开分享弹窗(实际入口在登录后)', async () => {
-    const { container } = setup({ savedWorks: [] })
+    const { container } = setup({ savedWorks: [] }, FEATURED)
     fireEvent.click(container.querySelector('.template-card'))
     fireEvent.click(screen.getByText('创建分享链接'))
     // 匿名:不弹分享弹窗、不调用保存(saveWork 不会在未登录时被调用)
@@ -286,7 +296,7 @@ describe('GalleryPage — 模板创建分享链接', () => {
   it('已登录:先复制为云端作品,成功后打开分享弹窗并带来源模板', async () => {
     const saved = { id: '0f0f0f0f-1111-2222-3333-444444444444', name: '小鸭' }
     const onSaveWork = vi.fn(async () => saved)
-    const { container } = setup({ savedWorks: [], user: { id: 'u1' }, onSaveWork })
+    const { container } = setup({ savedWorks: [], user: { id: 'u1' }, onSaveWork }, FEATURED)
     fireEvent.click(container.querySelector('.template-card'))
     fireEvent.click(screen.getByText('创建分享链接'))
     await vi.waitFor(() => expect(screen.getByText('分享图纸')).toBeTruthy())
@@ -298,7 +308,7 @@ describe('GalleryPage — 模板创建分享链接', () => {
     const saved = { id: '0f0f0f0f-1111-2222-3333-444444444444', name: '小鸭' }
     const onSaveWork = vi.fn(async () => saved)
     const onDeleteWork = vi.fn(async () => {})
-    const { container } = setup({ savedWorks: [], user: { id: 'u1' }, onSaveWork, onDeleteWork })
+    const { container } = setup({ savedWorks: [], user: { id: 'u1' }, onSaveWork, onDeleteWork }, FEATURED)
     fireEvent.click(container.querySelector('.template-card'))
     fireEvent.click(screen.getByText('创建分享链接'))
     await vi.waitFor(() => expect(screen.getByText('分享图纸')).toBeTruthy())
@@ -313,12 +323,15 @@ describe('GalleryPage — 模板创建分享链接', () => {
     const saved = { id: '0f0f0f0f-1111-2222-3333-444444444444', name: '小鸭' }
     const onSaveWork = vi.fn(async () => saved)
     const onDeleteWork = vi.fn(async () => {})
-    const { container, unmount } = setup({
-      savedWorks: [],
-      user: { id: 'u1' },
-      onSaveWork,
-      onDeleteWork,
-    })
+    const { container, unmount } = setup(
+      {
+        savedWorks: [],
+        user: { id: 'u1' },
+        onSaveWork,
+        onDeleteWork,
+      },
+      FEATURED
+    )
     fireEvent.click(container.querySelector('.template-card'))
     fireEvent.click(screen.getByText('创建分享链接'))
     await vi.waitFor(() => expect(screen.getByText('分享图纸')).toBeTruthy())
@@ -328,7 +341,7 @@ describe('GalleryPage — 模板创建分享链接', () => {
 
   it('本地模式(无云端 id):保存成功但不打开分享弹窗', async () => {
     const onSaveWork = vi.fn(async () => true)
-    const { container } = setup({ savedWorks: [], user: { id: 'u1' }, onSaveWork })
+    const { container } = setup({ savedWorks: [], user: { id: 'u1' }, onSaveWork }, FEATURED)
     fireEvent.click(container.querySelector('.template-card'))
     fireEvent.click(screen.getByText('创建分享链接'))
     await vi.waitFor(() => expect(onSaveWork).toHaveBeenCalledTimes(1))
@@ -383,7 +396,7 @@ describe('GalleryPage V2 — 用色数筛选', () => {
   }
 
   it('筛选面板收纳三组条件,用色数默认「不限」为激活态', () => {
-    const { container } = setup({ savedWorks: [], cloudStore: threeColorStore() })
+    const { container } = setup({ savedWorks: [], cloudStore: threeColorStore() }, FEATURED)
     // 默认关闭:面板不在 DOM,旧的大块筛选栏也不存在
     expect(document.querySelector('.gallery-filter-pop')).toBeNull()
     expect(container.querySelector('.category-bar')).toBeNull()
@@ -399,7 +412,7 @@ describe('GalleryPage V2 — 用色数筛选', () => {
   })
 
   it('面板内选择用色数上限后按 pattern 唯一颜色数过滤', () => {
-    const { container } = setup({ savedWorks: [], cloudStore: threeColorStore() })
+    const { container } = setup({ savedWorks: [], cloudStore: threeColorStore() }, FEATURED)
     openFilterPanel()
     fireEvent.click(screen.getByText('≤ 4 色'))
     // 选择立即生效(URL 即状态),结果在面板背后同步更新
@@ -409,7 +422,7 @@ describe('GalleryPage V2 — 用色数筛选', () => {
   })
 
   it('Escape 关闭筛选面板并把焦点还给触发按钮', () => {
-    setup({ savedWorks: [], cloudStore: threeColorStore() })
+    setup({ savedWorks: [], cloudStore: threeColorStore() }, FEATURED)
     const trigger = document.querySelector('.gallery-filter-trigger')
     trigger.focus()
     fireEvent.click(trigger)
@@ -424,7 +437,7 @@ describe('GalleryPage V2 — 用色数筛选', () => {
   it('筛选状态写进 URL(可分享/刷新恢复),激活数显示在入口按钮上', () => {
     // setup 的 MemoryRouter 不暴露 location;改用带 initialEntries 的独立渲染
     const { container } = render(
-      <MemoryRouter initialEntries={['/gallery?colors=4']}>
+      <MemoryRouter initialEntries={['/gallery?feed=featured&colors=4']}>
         <GalleryPage onLoadTemplate={vi.fn()} savedWorks={[]} cloudStore={threeColorStore()} />
       </MemoryRouter>
     )
@@ -437,7 +450,7 @@ describe('GalleryPage V2 — 用色数筛选', () => {
 
   it('激活筛选以 chips 呈现,可逐项移除与一键清除', () => {
     const { container } = render(
-      <MemoryRouter initialEntries={['/gallery?q=zzz&colors=4']}>
+      <MemoryRouter initialEntries={['/gallery?feed=featured&q=zzz&colors=4']}>
         <GalleryPage onLoadTemplate={vi.fn()} savedWorks={[]} cloudStore={threeColorStore()} />
       </MemoryRouter>
     )
@@ -455,7 +468,7 @@ describe('GalleryPage V2 — 用色数筛选', () => {
   })
 })
 
-describe('GalleryPage V3 — 一级 feed(精选/热门/最新)', () => {
+describe('GalleryPage V3 — 一级 feed(最新/热门/精选)', () => {
   // 云端夹具:downloadCount / createdAt 可控,验证热门与最新的数据口径
   const feedStore = (overrides = {}) => ({
     enabled: true,
@@ -511,14 +524,19 @@ describe('GalleryPage V3 — 一级 feed(精选/热门/最新)', () => {
     ...overrides,
   })
 
-  it('默认精选 feed;tabs 切换写入 ?feed= 且保留筛选', () => {
+  it('默认最新 feed;tabs 切换写入 ?feed= 且保留筛选', () => {
     setup({ savedWorks: [], cloudStore: feedStore() }, ['/gallery?q=图纸A'])
-    // 精选 tabs 为当前项
-    expect(document.getElementById('gallery-tab-featured').getAttribute('aria-selected')).toBe('true')
-    // 切到热门:URL 带 feed=popular,q 保留
+    // 默认落在最新 feed:只有可信 createdAt 的模板进入,图纸A 匹配搜索
+    expect(document.getElementById('gallery-tab-latest').getAttribute('aria-selected')).toBe('true')
+    // 切到热门:当前 tab 变为热门,q 保留
     fireEvent.click(document.getElementById('gallery-tab-popular'))
     expect(document.getElementById('gallery-tab-popular').getAttribute('aria-selected')).toBe('true')
     expect(document.getElementById('gallery-tab-popular').className).toContain('active')
+    expect(screen.getByRole('searchbox').value).toBe('图纸A')
+    // 切到精选(非默认 feed):tab 选中且筛选仍保留
+    fireEvent.click(document.getElementById('gallery-tab-featured'))
+    expect(document.getElementById('gallery-tab-featured').getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('searchbox').value).toBe('图纸A')
   })
 
   it('搜索同时匹配 name 与 nameZh,并忽略首尾空格', () => {
@@ -551,8 +569,9 @@ describe('GalleryPage V3 — 一级 feed(精选/热门/最新)', () => {
     expect(cards[1].textContent).toContain('图纸B')
   })
 
-  it('最新 feed 只含有可信创建时间的模板,按时间倒序', () => {
-    const { container } = setup({ savedWorks: [], cloudStore: feedStore() }, ['/gallery?feed=latest'])
+  it('默认即最新 feed:只含有可信创建时间的模板,按时间倒序', () => {
+    const { container } = setup({ savedWorks: [], cloudStore: feedStore() })
+    expect(document.getElementById('gallery-tab-latest').getAttribute('aria-selected')).toBe('true')
     const cards = container.querySelectorAll('.template-card')
     expect(cards.length).toBe(2)
     expect(cards[0].textContent).toContain('图纸B')
@@ -588,14 +607,18 @@ describe('GalleryPage V3 — 一级 feed(精选/热门/最新)', () => {
   })
 
   it('精选 feed 带筛选时退化为筛选结果,并明确提示这不是人工精选', () => {
-    const { container } = setup({ savedWorks: [], cloudStore: feedStore() }, ['/gallery?cat=animal'])
+    const { container } = setup({ savedWorks: [], cloudStore: feedStore() }, [
+      '/gallery?feed=featured&cat=animal',
+    ])
     expect(container.querySelectorAll('.template-card').length).toBe(2)
     expect(screen.getByText('匹配结果')).toBeTruthy()
   })
 
   it('切换 feed 不清空搜索词与筛选', () => {
     setup({ savedWorks: [], cloudStore: feedStore() }, ['/gallery?q=图纸A'])
-    fireEvent.click(document.getElementById('gallery-tab-latest'))
+    // 默认最新 → 切到精选,搜索词保留
+    fireEvent.click(document.getElementById('gallery-tab-featured'))
+    expect(document.getElementById('gallery-tab-featured').getAttribute('aria-selected')).toBe('true')
     expect(screen.getByRole('searchbox').value).toBe('图纸A')
   })
 
@@ -605,6 +628,7 @@ describe('GalleryPage V3 — 一级 feed(精选/热门/最新)', () => {
     fireEvent.click(screen.getByRole('button', { name: '精选主题' }))
     expect(container.querySelectorAll('.gallery-chip').length).toBe(0)
     expect(screen.getByRole('searchbox').value).toBe('')
+    expect(document.getElementById('gallery-tab-featured').getAttribute('aria-selected')).toBe('true')
   })
 
   it('侧栏分类入口只改 cat,feed 保持不变', () => {

@@ -26,7 +26,7 @@ describe('GalleryFeedTabs', () => {
   it('按固定顺序渲染三个 feed,当前项可聚焦且 aria-selected', () => {
     setup()
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map(tab => tab.textContent)).toEqual(['精选', '热门', '最新'])
+    expect(tabs.map(tab => tab.textContent)).toEqual(['最新', '热门', '精选'])
     const featured = document.getElementById('gallery-tab-featured')
     expect(featured.getAttribute('aria-selected')).toBe('true')
     expect(featured.tabIndex).toBe(0)
@@ -60,33 +60,34 @@ describe('GalleryFeedTabs', () => {
   it('方向键循环切换 feed 并把焦点移到新 tab', () => {
     const onFeedChange = vi.fn()
     setup({ onFeedChange })
-    const featured = document.getElementById('gallery-tab-featured')
-    featured.focus()
+    const latest = document.getElementById('gallery-tab-latest')
+    latest.focus()
 
-    fireEvent.keyDown(featured, { key: 'ArrowRight' })
+    fireEvent.keyDown(latest, { key: 'ArrowRight' })
     expect(onFeedChange).toHaveBeenLastCalledWith('popular')
     expect(document.activeElement).toBe(document.getElementById('gallery-tab-popular'))
 
     fireEvent.keyDown(document.getElementById('gallery-tab-popular'), { key: 'ArrowRight' })
-    expect(onFeedChange).toHaveBeenLastCalledWith('latest')
+    expect(onFeedChange).toHaveBeenLastCalledWith('featured')
 
     // 从最后一项继续向右回绕到第一项
-    fireEvent.keyDown(document.getElementById('gallery-tab-latest'), { key: 'ArrowRight' })
-    expect(onFeedChange).toHaveBeenLastCalledWith('featured')
+    fireEvent.keyDown(document.getElementById('gallery-tab-featured'), { key: 'ArrowRight' })
+    expect(onFeedChange).toHaveBeenLastCalledWith('latest')
   })
 
   it('ArrowLeft 反向移动,Home/End 跳到首尾', () => {
     const onFeedChange = vi.fn()
     setup({ onFeedChange })
 
-    fireEvent.keyDown(document.getElementById('gallery-tab-featured'), { key: 'ArrowLeft' })
-    expect(onFeedChange).toHaveBeenLastCalledWith('latest')
-
-    fireEvent.keyDown(document.getElementById('gallery-tab-popular'), { key: 'Home' })
+    // 首项(最新)向左回绕到末项(精选)
+    fireEvent.keyDown(document.getElementById('gallery-tab-latest'), { key: 'ArrowLeft' })
     expect(onFeedChange).toHaveBeenLastCalledWith('featured')
 
-    fireEvent.keyDown(document.getElementById('gallery-tab-featured'), { key: 'End' })
+    fireEvent.keyDown(document.getElementById('gallery-tab-featured'), { key: 'Home' })
     expect(onFeedChange).toHaveBeenLastCalledWith('latest')
+
+    fireEvent.keyDown(document.getElementById('gallery-tab-latest'), { key: 'End' })
+    expect(onFeedChange).toHaveBeenLastCalledWith('featured')
   })
 
   it('其它按键不拦截、不切 feed', () => {
