@@ -37,14 +37,14 @@ export const GALLERY_DIFFICULTIES = Object.freeze(['easy', 'medium', 'hard'])
 export const LEGACY_VIEW_PARAM = 'view'
 
 /**
- * 一级 feed(精选 / 热门 / 最新)。
+ * 一级 feed(最新 / 热门 / 精选)。
  *
  * 只由 Gallery 首页消费:主题页/合集页复用本 hook 读取筛选参数,
  * 但完全忽略 feed 字段 —— 它们的模板范围是各自的关联列表,没有 feed 语义。
  * 新参数用 feed 而不复用已废弃的 view,避免新旧语义互相污染。
  */
-export const GALLERY_FEEDS = Object.freeze(['featured', 'popular', 'latest'])
-export const DEFAULT_GALLERY_FEED = 'featured'
+export const GALLERY_FEEDS = Object.freeze(['latest', 'popular', 'featured'])
+export const DEFAULT_GALLERY_FEED = 'latest'
 
 /** 非法/缺失 feed 归一化为默认值(纯函数,便于单测) */
 export function normalizeGalleryFeed(value) {
@@ -67,7 +67,7 @@ export function useGalleryQuery() {
   // 老链接的 ?view=works / ?view=favorites:收藏与作品已搬到个人中心,
   // 这里只读取出来用于「静默清掉」,不再参与任何筛选。
   const legacyView = searchParams.get(LEGACY_VIEW_PARAM) || ''
-  // 一级 feed:非法值(含 ?feed=)归一化为 featured,不写回 URL(与 cat/diff 同策略)
+  // 一级 feed:非法值(含 ?feed=)归一化为 latest,不写回 URL(与 cat/diff 同策略)
   const feed = normalizeGalleryFeed(searchParams.get('feed'))
   // 显式的「全部图纸」浏览态(02 §7):精选 feed 下有策展内容时也能浏览资源全集。
   // 它是 feed 之外的浏览状态,由侧栏进入,切换 feed 时自动退出。

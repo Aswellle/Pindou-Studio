@@ -7,7 +7,7 @@
  *   └── .gallery-main
  *       ├── 页头(左对齐) + 紧凑工具栏(搜索 + 筛选入口 + 结果数)
  *       ├── ActiveFilterChips(有筛选才渲染)
- *       ├── GalleryFeedTabs(精选/热门/最新,一级互斥 feed)
+ *       ├── GalleryFeedTabs(最新/热门/精选,一级互斥 feed)
  *       └── feed 面板:精选=策展布局(资源/主题/合集),热门/最新=排序网格
  *
  * 状态契约(04 §2):
@@ -307,7 +307,7 @@ export default function GalleryPage({
   )
 
   // 精选视图是否有可展示的策展内容:没有(本地模式/未配置云端/全部为空)时
-  // 退化为完整模板网格 —— 不能让默认首屏变成一片空白。
+  // 退化为完整模板网格 —— 不能让精选视图变成一片空白。
   // 云端模板已降级(cloudDown)时策展区块不渲染(见 discoveryEnabled),此时
   // 即使内容表加载成功也不能进入策展视图 —— 否则横幅承诺的本地模板回退会被
   // 一个空白面板取代。
@@ -380,7 +380,7 @@ export default function GalleryPage({
   const clearAllFilters = () => setFilters({ q: '', cat: 'all', diff: 'all', colors: '' })
 
   // 侧栏意图(状态在 GalleryPage:侧栏不持有第二份筛选状态)
-  // 发现 = 回到默认的精选视图(清筛选、退出全部浏览态);全部图纸 = 显式浏览全集。
+  // 发现 = 回到精选视图(清筛选、退出全部浏览态);全部图纸 = 显式浏览全集。
   const handleDiscover = () => clearFiltersAndGoToFeed('featured')
   const handleAllTemplates = () => browseAll()
   const handleCurationAnchor = kind => {

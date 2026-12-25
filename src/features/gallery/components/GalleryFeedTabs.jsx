@@ -7,7 +7,7 @@ import { GALLERY_FEEDS } from '../hooks/useGalleryQuery'
 const TAB_ICONS = { featured: Sparkles, popular: Flame, latest: Clock }
 
 /**
- * GalleryFeedTabs — 一级 feed 切换(精选/热门/最新,顺序固定)。
+ * GalleryFeedTabs — 一级 feed 切换(最新/热门/精选,顺序固定)。
  *
  * tablist/tab 语义 + roving tabIndex:非活动 tab 不进入 Tab 序,因此必须
  * 同时提供方向键导航,否则键盘用户只能停留在当前 feed(06 §M6)。
