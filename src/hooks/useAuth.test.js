@@ -21,6 +21,7 @@ const state = {
   listeners: [],
   updateUserError: null,
   rpcError: null,
+  rpcData: null,
   getUserResult: null,
   signOutCalls: 0,
   signOutScopes: [],
@@ -75,7 +76,7 @@ function makeClient() {
     }),
     rpc: async (name, args) => {
       state.lastRpc = { name, args }
-      return { data: null, error: state.rpcError }
+      return { data: state.rpcData, error: state.rpcError }
     },
   }
   return client
@@ -118,6 +119,7 @@ beforeEach(() => {
   state.listeners = []
   state.updateUserError = null
   state.rpcError = null
+  state.rpcData = null
   state.getUserResult = null
   state.signOutCalls = 0
   state.signOutScopes = []
@@ -504,5 +506,48 @@ describe('useAuth · 账号操作', () => {
       await result.current.changePassword('alice@example.com', 'old-pass', 'NewPass123')
     })
     expect(state.lastUpdateUser).toEqual({ password: 'NewPass123' })
+  })
+
+  it('forgotPasswordCustom:RPC 返回 ok 视为成功', async () => {
+    state.rpcData = 'ok'
+    const { result } = await mount()
+
+    await act(async () => {
+      await result.current.forgotPasswordCustom('Bead_Master', 'my-secret-key', 'abc12345')
+    })
+
+    expect(state.lastRpc).toEqual({
+      name: 'reset_password_custom',
+      args: { p_username: 'bead_master', p_security_key: 'my-secret-key', p_new_password: 'abc12345' },
+    })
+  })
+
+  // 旧版(0047 之前)函数返回 void,前端先上线时 data 为 null,仍应视为成功
+  it('forgotPasswordCustom:RPC 无返回值(void)视为成功', async () => {
+    state.rpcData = null
+    const { result } = await mount()
+
+    await act(async () => {
+      await result.current.forgotPasswordCustom('bead_master', 'my-secret-key', 'abc12345')
+    })
+
+    expect(state.lastRpc.name).toBe('reset_password_custom')
+  })
+
+  // 0047 起失败计数只能靠返回值提交(RAISE 会回滚计数),前端要把状态映射成错误码
+  it.each([
+    ['temporarily_locked', 'TEMPORARILY_LOCKED'],
+    ['invalid_security_key', 'INVALID_SECURITY_KEY'],
+    ['weak_password', 'PASSWORD_TOO_SHORT'],
+    ['unexpected_status', 'RESET_FAILED'],
+  ])('forgotPasswordCustom:RPC 返回 %s 时抛出 %s', async (status, code) => {
+    state.rpcData = status
+    const { result } = await mount()
+
+    await act(async () => {
+      await expect(
+        result.current.forgotPasswordCustom('bead_master', 'my-secret-key', 'abc12345')
+      ).rejects.toThrow(code)
+    })
   })
 })

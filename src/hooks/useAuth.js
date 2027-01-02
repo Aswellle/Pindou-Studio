@@ -475,14 +475,22 @@ export function useAuth() {
   )
 
   // 自定义账号找回密码:用户名 + 安全密钥校验后重置密码
+  // 0047 起 RPC 用返回值表达结果(失败计数必须提交,不能再 RAISE 回滚),
+  // 这里把状态映射回错误码,AuthPage 统一翻译成提示。
   const forgotPasswordCustom = useCallback(async (username, securityKey, newPassword) => {
     if (!supabase) throw new Error('CLOUD_NOT_CONFIGURED')
-    const { error } = await supabase.rpc('reset_password_custom', {
+    const { data, error } = await supabase.rpc('reset_password_custom', {
       p_username: (username || '').toLowerCase(),
       p_security_key: securityKey,
       p_new_password: newPassword,
     })
     if (error) throw error
+    // 0047 尚未应用时旧函数返回 void(data 为 null):前端先上线也不会把找回密码改坏
+    if (data == null || data === 'ok') return
+    if (data === 'temporarily_locked') throw new Error('TEMPORARILY_LOCKED')
+    if (data === 'invalid_security_key') throw new Error('INVALID_SECURITY_KEY')
+    if (data === 'weak_password') throw new Error('PASSWORD_TOO_SHORT')
+    throw new Error('RESET_FAILED')
   }, [])
 
   const logout = useCallback(async () => {

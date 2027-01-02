@@ -116,6 +116,7 @@
     "emailNotConfirmed": "Email not verified yet, click the link in your email first",
     "emailInUse": "This email is already registered",
     "tooManyAttempts": "Too many attempts. Try again later.",
+    "temporarilyLocked": "Too many security key attempts — locked for 15 minutes. Try again later.",
     "cloudNotConfigured": "Cloud not configured, accounts are unavailable",
     "emailNotFound": "This email is not registered",
     "storageFull": "Storage is nearly full (~5MB) — free up space by deleting old works first. ~",

@@ -117,6 +117,8 @@ export default function AuthPage({
       USERNAME_TAKEN: 'errors.usernameTaken',
       USERNAME_NOT_FOUND: 'errors.usernameNotFound',
       INVALID_SECURITY_KEY: 'errors.invalidSecurityKey',
+      TEMPORARILY_LOCKED: 'errors.temporarilyLocked',
+      PASSWORD_TOO_SHORT: 'errors.passwordTooShort',
       ACCOUNT_DELETED: 'errors.accountDeleted',
       INVALID_CREDENTIALS: 'errors.invalidCredentials',
       SESSION_USER_MISMATCH: 'errors.sessionUserMismatch',

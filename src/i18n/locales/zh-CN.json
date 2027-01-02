@@ -116,6 +116,7 @@
     "emailNotConfirmed": "邮箱尚未验证,请先点击邮件中的验证链接",
     "emailInUse": "该邮箱已注册",
     "tooManyAttempts": "尝试过于频繁,请稍后再试",
+    "temporarilyLocked": "安全密钥尝试过于频繁,已临时锁定 15 分钟,稍后再试~",
     "cloudNotConfigured": "云端未配置,无法使用账号功能",
     "emailNotFound": "该邮箱尚未注册",
     "storageFull": "存储空间快满啦(接近 5MB),先删掉一些旧作品腾地方再保存哦~",

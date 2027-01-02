@@ -116,6 +116,7 @@
     "emailNotConfirmed": "이메일이 아직 인증되지 않았습니다. 메일의 링크를 먼저 클릭하세요",
     "emailInUse": "이미 가입된 이메일입니다",
     "tooManyAttempts": "시도 횟수가 너무 많습니다. 잠시 후 다시 시도하세요.",
+    "temporarilyLocked": "보안 키 시도가 너무 많습니다. 15분 동안 잠겼습니다. 잠시 후 다시 시도하세요.",
     "cloudNotConfigured": "클라우드 미설정으로 계정 기능을 사용할 수 없습니다",
     "emailNotFound": "등록되지 않은 이메일입니다",
     "storageFull": "저장 공간이 거의 가득 찼습니다(약 5MB). 오래된 작품을 삭제한 후 저장하세요~",
