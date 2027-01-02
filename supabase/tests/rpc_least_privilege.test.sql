@@ -83,11 +83,11 @@ select ok(has_function_privilege('authenticated', 'public.admin_overview()', 'ex
 select ok(has_function_privilege('service_role', 'public.admin_overview()', 'execute'),
   'service_role 可执行 admin_overview');
 
-select ok(not has_function_privilege('anon', 'public.admin_list_contact_messages(integer)', 'execute'),
+select ok(not has_function_privilege('anon', 'public.admin_list_contact_messages(integer,timestamp with time zone,bigint)', 'execute'),
   'anon 不可执行 admin_list_contact_messages');
-select ok(has_function_privilege('authenticated', 'public.admin_list_contact_messages(integer)', 'execute'),
+select ok(has_function_privilege('authenticated', 'public.admin_list_contact_messages(integer,timestamp with time zone,bigint)', 'execute'),
   'authenticated 可执行 admin_list_contact_messages');
-select ok(has_function_privilege('service_role', 'public.admin_list_contact_messages(integer)', 'execute'),
+select ok(has_function_privilege('service_role', 'public.admin_list_contact_messages(integer,timestamp with time zone,bigint)', 'execute'),
   'service_role 可执行 admin_list_contact_messages');
 
 select ok(not has_function_privilege('anon', 'public.admin_list_registrations(integer)', 'execute'),

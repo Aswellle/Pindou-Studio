@@ -1258,7 +1258,8 @@
       "authorUser": "ユーザー",
       "authorAdmin": "公式返信",
       "guestBadge": "ゲスト",
-      "loadMore": "さらに会話を読み込む"
+      "loadMore": "さらに会話を読み込む",
+      "loadOlder": "さらに前のメッセージを読み込む"
     },
     "mfa": {
       "title": "二段階認証",

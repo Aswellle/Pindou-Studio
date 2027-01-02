@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { User } from 'lucide-react'
 import { supabase, toStorageUrl } from '../services/supabase'
@@ -83,42 +83,81 @@ const anonFallback = pid => {
   return `${ANON_ADJ[h % ANON_ADJ.length]}的${ANON_NOUN[(h >>> 5) % ANON_NOUN.length]}${num}`
 }
 
-const PAGE_SIZE = 8 // 每次加载的对话卡片数
-const MAX_LOAD = 200 // 拉取消息总数上限(服务端 p_limit 上限)
+const PAGE_SIZE = 8 // 每次展示的对话卡片数
+const MESSAGE_PAGE = 200 // 每页拉取的消息条数(服务端 p_limit 上限)
 
 /**
  * 联系消息面板(管理员):按参与者(participant)聚合成「对话卡片」。
  * - 卡片网格:移动端 1 列、宽屏最多 2 列;每卡固定高度,内部 IM 消息流可滚动
- * - 初始最多 8 个对话,超过显示「加载更多」,每次再加载 8 个(按最后消息时间从晚到早)
+ * - 首屏取最新一页消息,先展示 8 个对话;「加载更多对话」展开本地已有对话,
+ *   展开完再「加载更早消息」按 (created_at, id) 游标向前翻页,旧会话不会被新留言挤掉
  * - 卡片顶部:身份(注册用户=站内昵称+真实头像;游客=确定性生成昵称+默认头像)+
  *   创建时间(精确到分钟)+ 回复邮箱(未填显示文案)
  * - 卡片底部:该对话的回复输入框(回复挂在同一 participant 线程)
- * 数据经 RPC admin_list_contact_messages + profiles 查询(仅管理员,RLS 保证)。
+ * 数据经 RPC admin_list_contact_messages(键集分页)+ profiles 查询(仅管理员,RLS 保证)。
  */
 export default function ContactMessages() {
   const { t } = useTranslation()
   const toast = useToast()
-  const [conversations, setConversations] = useState([])
+  // 服务端倒序返回的消息行(created_at desc, id desc);更早的消息追加在尾部
+  const [rows, setRows] = useState([])
+  // 参与者身份:{ [participantId]: { profile, nickname } }
+  const [identityById, setIdentityById] = useState({})
+  // 已查询过身份的参与者,翻页时不重复查
+  const knownIds = useRef(new Set())
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [hasOlder, setHasOlder] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [loadingOlder, setLoadingOlder] = useState(false)
   const [error, setError] = useState('')
   // 每卡回复编辑态:{ [participantId]: { text, busy } }
   const [replyState, setReplyState] = useState({})
+
+  // 拉一页消息:无游标=最新一页;有游标=该游标之前的更早一页
+  const fetchPage = useCallback(async cursor => {
+    if (!supabase) return []
+    const params = { p_limit: MESSAGE_PAGE }
+    if (cursor) {
+      params.p_before_created_at = cursor.createdAt
+      params.p_before_id = cursor.id
+    }
+    const { data, error: err } = await supabase.rpc('admin_list_contact_messages', params)
+    if (err) throw err
+    return data || []
+  }, [])
+
+  // 并入新行:按 id 去重;older=true 追加到尾部(向前翻页),否则插到头部(刷新最新)
+  const mergeRows = useCallback((incoming, older) => {
+    setRows(prev => {
+      const seen = new Set(prev.map(r => r.id))
+      const fresh = incoming.filter(r => !seen.has(r.id))
+      if (fresh.length === 0) return prev
+      return older ? [...prev, ...fresh] : [...fresh, ...prev]
+    })
+  }, [])
 
   const load = useCallback(async () => {
     if (!supabase) {
       setLoading(false)
       return
     }
-    const { data, error: err } = await supabase.rpc('admin_list_contact_messages', { p_limit: MAX_LOAD })
-    if (err) {
+    try {
+      const page = await fetchPage(null)
+      mergeRows(page, false)
+      setHasOlder(page.length >= MESSAGE_PAGE)
+    } catch (err) {
       setError(err.message || String(err))
+    } finally {
       setLoading(false)
-      return
     }
-    const rows = data || []
+  }, [fetchPage, mergeRows])
 
-    // 按 participant 分组,消息按时间正序,对话按最后消息时间倒序
+  useEffect(() => {
+    load()
+  }, [load])
+
+  // 按 participant 分组:消息按时间正序,对话按最后消息时间倒序
+  const conversations = useMemo(() => {
     const map = new Map()
     for (const r of rows) {
       if (!r.participant_id) continue
@@ -138,53 +177,69 @@ export default function ContactMessages() {
       if (r.created_at < c.firstAt) c.firstAt = r.created_at
       if (r.created_at > c.lastAt) c.lastAt = r.created_at
     }
-    const convs = [...map.values()]
+    return [...map.values()]
       .map(c => ({
         ...c,
         messages: c.messages.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)),
+        profile: identityById[c.participantId]?.profile || null,
+        nickname: identityById[c.participantId]?.nickname || null,
       }))
       .sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt))
+  }, [rows, identityById])
 
-    // 批量查 profiles:命中的为注册用户(站内昵称/真实头像),未命中的为游客
-    const profileById = {}
-    try {
-      const ids = convs.map(c => c.participantId)
-      const { data: pdata } = await supabase.from('profiles').select('id,nickname,avatar_url').in('id', ids)
-      for (const p of pdata || []) profileById[p.id] = p
-    } catch {
-      /* 忽略:游客按默认处理 */
-    }
-
-    // 游客昵称:调用服务端唯一分配 RPC(持久化 + 全局唯一检查,确保每个参与者独一无二)
-    const nicknameById = {}
-    await Promise.all(
-      convs
-        .filter(c => !profileById[c.participantId])
-        .map(async c => {
-          try {
-            const { data } = await supabase.rpc('ensure_contact_nickname', {
-              p_participant_id: c.participantId,
-            })
-            if (data) nicknameById[c.participantId] = data
-          } catch {
-            /* RPC 失败:渲染时用 anonFallback 兜底 */
-          }
-        })
-    )
-
-    setConversations(
-      convs.map(c => ({
-        ...c,
-        profile: profileById[c.participantId] || null,
-        nickname: nicknameById[c.participantId] || null,
-      }))
-    )
-    setLoading(false)
-  }, [])
-
+  // 新出现的参与者:查 profiles(注册用户)或分配游客唯一昵称;结果缓存,翻页不重复查
   useEffect(() => {
-    load()
-  }, [load])
+    if (!supabase) return
+    const pending = [...new Set(rows.map(r => r.participant_id).filter(Boolean))].filter(
+      id => !knownIds.current.has(id)
+    )
+    if (pending.length === 0) return
+    for (const id of pending) knownIds.current.add(id)
+    ;(async () => {
+      const next = {}
+      // 批量查 profiles:命中的为注册用户(站内昵称/真实头像),未命中的为游客
+      try {
+        const { data } = await supabase.from('profiles').select('id,nickname,avatar_url').in('id', pending)
+        for (const p of data || []) next[p.id] = { profile: p, nickname: null }
+      } catch {
+        /* 忽略:游客按默认处理 */
+      }
+      // 游客昵称:调用服务端唯一分配 RPC(持久化 + 全局唯一检查,确保每个参与者独一无二)
+      await Promise.all(
+        pending
+          .filter(id => !next[id])
+          .map(async id => {
+            let nickname = null
+            try {
+              const { data } = await supabase.rpc('ensure_contact_nickname', { p_participant_id: id })
+              if (data) nickname = data
+            } catch {
+              /* RPC 失败:渲染时用 anonFallback 兜底 */
+            }
+            next[id] = { profile: null, nickname }
+          })
+      )
+      setIdentityById(prev => ({ ...prev, ...next }))
+    })()
+  }, [rows])
+
+  // 加载更早的消息页(游标 = 当前最旧一行)
+  const loadOlder = async () => {
+    if (loadingOlder) return
+    const oldest = rows[rows.length - 1]
+    if (!oldest) return
+    setLoadingOlder(true)
+    try {
+      const page = await fetchPage({ createdAt: oldest.created_at, id: oldest.id })
+      mergeRows(page, true)
+      setHasOlder(page.length >= MESSAGE_PAGE)
+      setVisibleCount(n => n + PAGE_SIZE) // 新拉到的旧会话直接可见
+    } catch (err) {
+      toast(err?.message || t('admin.users.opFailed'), 'error')
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
 
   const sendReply = async conv => {
     const st = replyState[conv.participantId]
@@ -336,11 +391,17 @@ export default function ContactMessages() {
               })}
             </div>
 
-            {hasMore && (
+            {(hasMore || hasOlder) && (
               <div className="cm-load-more">
-                <button className="admin-btn secondary" onClick={() => setVisibleCount(n => n + PAGE_SIZE)}>
-                  {t('admin.contact.loadMore')}
-                </button>
+                {hasMore ? (
+                  <button className="admin-btn secondary" onClick={() => setVisibleCount(n => n + PAGE_SIZE)}>
+                    {t('admin.contact.loadMore')}
+                  </button>
+                ) : (
+                  <button className="admin-btn secondary" disabled={loadingOlder} onClick={loadOlder}>
+                    {loadingOlder ? '…' : t('admin.contact.loadOlder')}
+                  </button>
+                )}
               </div>
             )}
           </>

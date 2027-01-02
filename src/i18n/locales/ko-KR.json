@@ -1258,7 +1258,8 @@
       "authorUser": "사용자",
       "authorAdmin": "공식 답변",
       "guestBadge": "게스트",
-      "loadMore": "대화 더 불러오기"
+      "loadMore": "대화 더 불러오기",
+      "loadOlder": "이전 메시지 더 불러오기"
     },
     "mfa": {
       "title": "2단계 인증",

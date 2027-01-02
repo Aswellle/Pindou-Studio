@@ -1258,7 +1258,8 @@
       "authorUser": "用户",
       "authorAdmin": "官方回复",
       "guestBadge": "游客",
-      "loadMore": "加载更多对话"
+      "loadMore": "加载更多对话",
+      "loadOlder": "加载更早消息"
     },
     "mfa": {
       "title": "两步验证",

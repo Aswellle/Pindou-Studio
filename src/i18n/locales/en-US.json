@@ -1258,7 +1258,8 @@
       "authorUser": "User",
       "authorAdmin": "Official reply",
       "guestBadge": "Guest",
-      "loadMore": "Load more conversations"
+      "loadMore": "Load more conversations",
+      "loadOlder": "Load earlier messages"
     },
     "mfa": {
       "title": "Two-factor authentication",
