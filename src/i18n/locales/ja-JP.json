@@ -2325,8 +2325,7 @@
     "previewAfter": "変更後",
     "confirmExecute": "実行",
     "reduceExplainer": "写真の変換では数十色の近似色が出がちです。類似色を統合すると、見た目もビーズ総数もほぼそのままで、購入する色の種類を減らせます。"
-  }
-,
+  },
   "toolsPage": {
     "faqTitle": "よくある質問",
     "relatedTutorials": "関連チュートリアル",

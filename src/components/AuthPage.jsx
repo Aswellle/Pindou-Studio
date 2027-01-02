@@ -17,7 +17,7 @@ import { resolveAuthRedirect, signedInRedirectTarget } from '../utils/authRedire
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const RESEND_COOLDOWN = 60
-const isEmailInput = (v) => EMAIL_RE.test(v || '')
+const isEmailInput = v => EMAIL_RE.test(v || '')
 
 export default function AuthPage({
   initialMode = 'login',
@@ -75,9 +75,9 @@ export default function AuthPage({
   const [forgotCooldown, setForgotCooldown] = useState(0)
 
   const [loading, setLoading] = useState(false)
-  const [showPwd, setShowPwd] = useState(false)  // 登录密码
-  const [showReg, setShowReg] = useState(false)  // 注册密码/确认
-  const [showNew, setShowNew] = useState(false)  // 新密码/确认
+  const [showPwd, setShowPwd] = useState(false) // 登录密码
+  const [showReg, setShowReg] = useState(false) // 注册密码/确认
+  const [showNew, setShowNew] = useState(false) // 新密码/确认
 
   // 重发倒计时(注册/找回独立递减)
   useEffect(() => {
@@ -105,7 +105,7 @@ export default function AuthPage({
   }
   if (user) return <Navigate to={signedInRedirectTarget(location)} replace />
 
-  const errMsg = (code) => {
+  const errMsg = code => {
     // 冻结账号:给出冻结期限(如 ACCOUNT_FROZEN:7)
     if (code?.startsWith('ACCOUNT_FROZEN:')) {
       const days = Number(code.split(':')[1]) || 7
@@ -122,23 +122,26 @@ export default function AuthPage({
       SESSION_USER_MISMATCH: 'errors.sessionUserMismatch',
     }
     const key = map[code]
-    return key ? t(key) : (t('errors.generic') + (code ? ` (${code})` : ''))
+    return key ? t(key) : t('errors.generic') + (code ? ` (${code})` : '')
   }
   const toastError = (code, msg) => toast(msg || errMsg(code), 'error')
-  const checkPwd = (p) => {
+  const checkPwd = p => {
     const weak = passwordWeakness(p)
-    if (weak) { toastError('', t(weak)); return false }
+    if (weak) {
+      toastError('', t(weak))
+      return false
+    }
     return true
   }
 
-  const go = (p) => navigate(p)
+  const go = p => navigate(p)
   const goBack = () => go('/')
   // 登录/注册成功后用 replace:登录页不应留在历史里,否则按返回键又回到表单
   // (此时已登录,反向守卫会再次把它弹走,形成一次可见的往返)
   const goAfterAuth = () => navigate(nextPath, { replace: true })
 
   // ── 登录 ──
-  const handleLogin = async (e) => {
+  const handleLogin = async e => {
     e.preventDefault()
     try {
       saveRemember(remember)
@@ -147,12 +150,20 @@ export default function AuthPage({
       goAfterAuth()
     } catch (err) {
       const msg = err?.message || ''
-      toastError(/invalid login credentials/i.test(msg) ? 'INVALID_CREDENTIALS' : (msg === 'USERNAME_NOT_FOUND' ? 'USERNAME_NOT_FOUND' : msg))
-    } finally { setLoading(false) }
+      toastError(
+        /invalid login credentials/i.test(msg)
+          ? 'INVALID_CREDENTIALS'
+          : msg === 'USERNAME_NOT_FOUND'
+            ? 'USERNAME_NOT_FOUND'
+            : msg
+      )
+    } finally {
+      setLoading(false)
+    }
   }
 
   // ── 注册 ──
-  const handleRegister = async (e) => {
+  const handleRegister = async e => {
     e.preventDefault()
     if (!nickname.trim()) return toastError('INVALID_USERNAME', t('auth.nicknameRequired'))
     if (!agreed) return toastError('', t('auth.agreeRequired'))
@@ -162,7 +173,9 @@ export default function AuthPage({
     try {
       if (method === 'email') {
         if (!EMAIL_RE.test(regEmail)) return toastError('', t('errors.invalidEmail'))
-        setPendingEmail(regEmail); setPendingNickname(nickname); setPendingPassword(regPassword)
+        setPendingEmail(regEmail)
+        setPendingNickname(nickname)
+        setPendingPassword(regPassword)
         await onSendOtp(regEmail, true, { nickname })
         setRegCooldown(RESEND_COOLDOWN)
         setMode('verify')
@@ -170,28 +183,37 @@ export default function AuthPage({
         // 安全密钥是用户名账号找回密码的唯一因子:过短的密钥在服务端
         // (set_security_key)会被拒绝,而注册路径里 RPC 失败是静默忽略的,
         // 用户会以为设置成功、实际没有 —— 这里在提交前先拦下。
-        if (securityKey && securityKey.trim().length < 6) return toastError('', t('errors.securityKeyTooShort'))
+        if (securityKey && securityKey.trim().length < 6)
+          return toastError('', t('errors.securityKeyTooShort'))
         await registerUsername({ username, nickname, password: regPassword, securityKey })
         goAfterAuth()
       }
     } catch (err) {
       toastError(err?.message || '')
-    } finally { setLoading(false) }
+    } finally {
+      setLoading(false)
+    }
   }
 
   // 验证码提交(邮箱注册专属:找回密码已改为内联流程,走 handleForgotVerify)
-  const handleVerify = async (e) => {
+  const handleVerify = async e => {
     e.preventDefault()
     setLoading(true)
     try {
       await onVerifyOtp(pendingEmail, verifyCode)
       // 设置新密码前断言会话仍属于 pendingEmail(注册验证码建立的会话)
       await onSetPassword(pendingPassword, pendingEmail)
-      if (pendingNickname) { try { await onUpdateProfile({ nickname: pendingNickname }) } catch {} }
+      if (pendingNickname) {
+        try {
+          await onUpdateProfile({ nickname: pendingNickname })
+        } catch {}
+      }
       goAfterAuth()
     } catch (err) {
       toastError(err?.message || '')
-    } finally { setLoading(false) }
+    } finally {
+      setLoading(false)
+    }
   }
 
   // 重发验证码(60s 冷却,邮箱注册专属)
@@ -204,7 +226,9 @@ export default function AuthPage({
       toast(t('auth.codeSent'), 'success')
     } catch (err) {
       toastError(err?.message || '')
-    } finally { setLoading(false) }
+    } finally {
+      setLoading(false)
+    }
   }
 
   // ── 忘记密码(邮箱):点击输入框右侧"发送验证码",该位置切换为倒计时,下方展开验证码输入 ──
@@ -218,23 +242,29 @@ export default function AuthPage({
       setForgotCooldown(RESEND_COOLDOWN)
       setForgotCodeSent(true)
       toast(t('auth.codeSent'), 'success')
-    } catch (err) { toastError(err?.message || '') }
-    finally { setLoading(false) }
+    } catch (err) {
+      toastError(err?.message || '')
+    } finally {
+      setLoading(false)
+    }
   }
 
   // 忘记密码(邮箱):校验验证码(含会话归属断言)→ 进入设置新密码
-  const handleForgotVerify = async (e) => {
+  const handleForgotVerify = async e => {
     e.preventDefault()
     setLoading(true)
     try {
       await (onVerifyForgotOtp || onVerifyOtp)(pendingEmail, verifyCode)
       setMode('setNewPwd')
-    } catch (err) { toastError(err?.message || '') }
-    finally { setLoading(false) }
+    } catch (err) {
+      toastError(err?.message || '')
+    } finally {
+      setLoading(false)
+    }
   }
 
   // ── 忘记密码(自定义账号):用户名 + 安全密钥校验 → 重置密码 ──
-  const handleForgotCustom = async (e) => {
+  const handleForgotCustom = async e => {
     e.preventDefault()
     if (newPassword !== newPassword2) return toastError('PASSWORD_MISMATCH')
     if (!checkPwd(newPassword)) return
@@ -246,11 +276,13 @@ export default function AuthPage({
     } catch (err) {
       const msg = err?.message || ''
       toastError(/invalid security key/i.test(msg) ? 'INVALID_SECURITY_KEY' : msg)
-    } finally { setLoading(false) }
+    } finally {
+      setLoading(false)
+    }
   }
 
   // 邮箱找回密码:设置新密码(带会话归属断言,防多标签页换会话)
-  const handleSetNewPwd = async (e) => {
+  const handleSetNewPwd = async e => {
     e.preventDefault()
     if (newPassword !== newPassword2) return toastError('PASSWORD_MISMATCH')
     if (!checkPwd(newPassword)) return
@@ -259,31 +291,46 @@ export default function AuthPage({
       await onSetPassword(newPassword, pendingEmail)
       toast(t('auth.resetDone'), 'success')
       setMode('login')
-    } catch (err) { toastError(err?.message || '') }
-    finally { setLoading(false) }
+    } catch (err) {
+      toastError(err?.message || '')
+    } finally {
+      setLoading(false)
+    }
   }
 
-  const saveRemember = (remember) => {
+  const saveRemember = remember => {
     try {
       const cur = JSON.parse(localStorage.getItem('bead_studio_settings') || '{}')
       localStorage.setItem('bead_studio_settings', JSON.stringify({ ...cur, rememberMe: remember }))
-    } catch { /* 忽略 */ }
+    } catch {
+      /* 忽略 */
+    }
   }
 
-  const switchMode = (m) => { setMode(m) }
+  const switchMode = m => {
+    setMode(m)
+  }
 
   return (
     <div className="auth-page">
       <Link to="/" className="auth-logo" aria-label={SITE_NAME}>
         <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <rect width="8" height="8" x="0" y="0" fill="#E53935"/><rect width="8" height="8" x="8" y="0" fill="#FDD835"/>
-          <rect width="8" height="8" x="16" y="0" fill="#32CD32"/><rect width="8" height="8" x="24" y="0" fill="#1976D2"/>
-          <rect width="8" height="8" x="0" y="8" fill="#F06292"/><rect width="8" height="8" x="8" y="8" fill="#BA68C8"/>
-          <rect width="8" height="8" x="16" y="8" fill="#00BCD4"/><rect width="8" height="8" x="24" y="8" fill="#FF9800"/>
-          <rect width="8" height="8" x="0" y="16" fill="#FFFFFF" stroke="#E0E0E0"/><rect width="8" height="8" x="8" y="16" fill="#9E9E9E"/>
-          <rect width="8" height="8" x="16" y="16" fill="#000000"/><rect width="8" height="8" x="24" y="16" fill="#795548"/>
-          <rect width="8" height="8" x="0" y="24" fill="#8D6E63"/><rect width="8" height="8" x="8" y="24" fill="#A1887F"/>
-          <rect width="8" height="8" x="16" y="24" fill="#BDBDBD"/><rect width="8" height="8" x="24" y="24" fill="#6D4C41"/>
+          <rect width="8" height="8" x="0" y="0" fill="#E53935" />
+          <rect width="8" height="8" x="8" y="0" fill="#FDD835" />
+          <rect width="8" height="8" x="16" y="0" fill="#32CD32" />
+          <rect width="8" height="8" x="24" y="0" fill="#1976D2" />
+          <rect width="8" height="8" x="0" y="8" fill="#F06292" />
+          <rect width="8" height="8" x="8" y="8" fill="#BA68C8" />
+          <rect width="8" height="8" x="16" y="8" fill="#00BCD4" />
+          <rect width="8" height="8" x="24" y="8" fill="#FF9800" />
+          <rect width="8" height="8" x="0" y="16" fill="#FFFFFF" stroke="#E0E0E0" />
+          <rect width="8" height="8" x="8" y="16" fill="#9E9E9E" />
+          <rect width="8" height="8" x="16" y="16" fill="#000000" />
+          <rect width="8" height="8" x="24" y="16" fill="#795548" />
+          <rect width="8" height="8" x="0" y="24" fill="#8D6E63" />
+          <rect width="8" height="8" x="8" y="24" fill="#A1887F" />
+          <rect width="8" height="8" x="16" y="24" fill="#BDBDBD" />
+          <rect width="8" height="8" x="24" y="24" fill="#6D4C41" />
         </svg>
         <span className="auth-logo-text">{SITE_NAME}</span>
       </Link>
@@ -300,31 +347,75 @@ export default function AuthPage({
 
         {mode === 'login' || mode === 'register' ? (
           <div className="auth-mode-switch">
-            <button className={mode === 'login' ? 'active' : ''} onClick={() => switchMode('login')}>{t('auth.login')}</button>
-            <button className={mode === 'register' ? 'active' : ''} onClick={() => switchMode('register')}>{t('auth.register')}</button>
+            <button className={mode === 'login' ? 'active' : ''} onClick={() => switchMode('login')}>
+              {t('auth.login')}
+            </button>
+            <button className={mode === 'register' ? 'active' : ''} onClick={() => switchMode('register')}>
+              {t('auth.register')}
+            </button>
           </div>
-        ) : mode === 'forgot' ? <h2 className="auth-title">{t('auth.forgotTitle')}</h2> : null}
+        ) : mode === 'forgot' ? (
+          <h2 className="auth-title">{t('auth.forgotTitle')}</h2>
+        ) : null}
 
         {/* ── 登录 ── */}
         {mode === 'login' && (
           <form onSubmit={handleLogin} className="auth-form">
             <label className="auth-label">{t('auth.account')}</label>
-            <input className="auth-input" value={account} onChange={e => setAccount(e.target.value)} placeholder={t('auth.accountPlaceholder')} autoComplete="username" required />
+            <input
+              className="auth-input"
+              value={account}
+              onChange={e => setAccount(e.target.value)}
+              placeholder={t('auth.accountPlaceholder')}
+              autoComplete="username"
+              required
+            />
             <label className="auth-label">{t('auth.password')}</label>
             <div className="password-input-wrap">
-              <input className="auth-input" type={showPwd ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required />
-              <button type="button" className="password-toggle" onClick={() => setShowPwd(!showPwd)} aria-label={t('auth.togglePassword')}>{showPwd ? '🙈' : '👁'}</button>
+              <input
+                className="auth-input"
+                type={showPwd ? 'text' : 'password'}
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPwd(!showPwd)}
+                aria-label={t('auth.togglePassword')}
+              >
+                {showPwd ? '🙈' : '👁'}
+              </button>
             </div>
             <div className="auth-row">
               <label className="auth-remember">
                 <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
                 <span>{t('auth.rememberMe')}</span>
               </label>
-              <button type="button" className="auth-link" onClick={() => { setForgotMethod(isEmailInput(account) ? 'email' : 'username'); setMode('forgot') }}>{t('auth.forgotPassword')}</button>
+              <button
+                type="button"
+                className="auth-link"
+                onClick={() => {
+                  setForgotMethod(isEmailInput(account) ? 'email' : 'username')
+                  setMode('forgot')
+                }}
+              >
+                {t('auth.forgotPassword')}
+              </button>
             </div>
-            <button type="submit" className="auth-btn-primary" disabled={loading}>{loading ? t('auth.loading') : t('auth.loginBtn')}</button>
+            <button type="submit" className="auth-btn-primary" disabled={loading}>
+              {loading ? t('auth.loading') : t('auth.loginBtn')}
+            </button>
             <p className="auth-agree">
-              <Trans i18nKey="auth.agreeNote" components={{ privacy: <Link to="/privacy" className="auth-policy-link" />, terms: <Link to="/terms" className="auth-policy-link" /> }} />
+              <Trans
+                i18nKey="auth.agreeNote"
+                components={{
+                  privacy: <Link to="/privacy" className="auth-policy-link" />,
+                  terms: <Link to="/terms" className="auth-policy-link" />,
+                }}
+              />
             </p>
           </form>
         )}
@@ -333,61 +424,159 @@ export default function AuthPage({
         {mode === 'register' && (
           <form onSubmit={handleRegister} className="auth-form">
             <label className="auth-label">{t('auth.nickname')}</label>
-            <input className="auth-input" value={nickname} onChange={e => setNickname(e.target.value)} placeholder={t('auth.nicknamePlaceholder')} autoComplete="nickname" required />
+            <input
+              className="auth-input"
+              value={nickname}
+              onChange={e => setNickname(e.target.value)}
+              placeholder={t('auth.nicknamePlaceholder')}
+              autoComplete="nickname"
+              required
+            />
 
             <div className="auth-method-switch">
-              <button type="button" className={method === 'email' ? 'active' : ''} onClick={() => setMethod('email')}>{t('auth.methodEmail')}</button>
-              <button type="button" className={method === 'username' ? 'active' : ''} onClick={() => setMethod('username')}>{t('auth.methodUsername')}</button>
+              <button
+                type="button"
+                className={method === 'email' ? 'active' : ''}
+                onClick={() => setMethod('email')}
+              >
+                {t('auth.methodEmail')}
+              </button>
+              <button
+                type="button"
+                className={method === 'username' ? 'active' : ''}
+                onClick={() => setMethod('username')}
+              >
+                {t('auth.methodUsername')}
+              </button>
             </div>
 
             {method === 'email' ? (
               <>
                 <label className="auth-label">{t('auth.email')}</label>
-                <input className="auth-input" type="email" value={regEmail} onChange={e => setRegEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required />
+                <input
+                  className="auth-input"
+                  type="email"
+                  value={regEmail}
+                  onChange={e => setRegEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                  required
+                />
               </>
             ) : (
               <>
                 <label className="auth-label">{t('auth.username')}</label>
-                <input className="auth-input" value={username} onChange={e => setUsername(e.target.value)} placeholder={t('auth.usernamePlaceholder')} autoComplete="username" required />
+                <input
+                  className="auth-input"
+                  value={username}
+                  onChange={e => setUsername(e.target.value)}
+                  placeholder={t('auth.usernamePlaceholder')}
+                  autoComplete="username"
+                  required
+                />
               </>
             )}
 
             <label className="auth-label">{t('auth.password')}</label>
             <div className="password-input-wrap">
-              <input className="auth-input" type={showReg ? 'text' : 'password'} value={regPassword} onChange={e => setRegPassword(e.target.value)} autoComplete="new-password" required />
-              <button type="button" className="password-toggle" onClick={() => setShowReg(!showReg)} aria-label={t('auth.togglePassword')}>{showReg ? '🙈' : '👁'}</button>
+              <input
+                className="auth-input"
+                type={showReg ? 'text' : 'password'}
+                value={regPassword}
+                onChange={e => setRegPassword(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowReg(!showReg)}
+                aria-label={t('auth.togglePassword')}
+              >
+                {showReg ? '🙈' : '👁'}
+              </button>
             </div>
             <label className="auth-label">{t('auth.confirmPassword')}</label>
             <div className="password-input-wrap">
-              <input className="auth-input" type={showReg ? 'text' : 'password'} value={regPassword2} onChange={e => setRegPassword2(e.target.value)} autoComplete="new-password" required />
-              <button type="button" className="password-toggle" onClick={() => setShowReg(!showReg)} aria-label={t('auth.togglePassword')}>{showReg ? '🙈' : '👁'}</button>
+              <input
+                className="auth-input"
+                type={showReg ? 'text' : 'password'}
+                value={regPassword2}
+                onChange={e => setRegPassword2(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowReg(!showReg)}
+                aria-label={t('auth.togglePassword')}
+              >
+                {showReg ? '🙈' : '👁'}
+              </button>
             </div>
 
             {/* 安全密钥:仅自定义账号方式,置于确认密码之下 */}
             {method === 'username' && (
               <>
                 <label className="auth-label">{t('auth.securityKey')}</label>
-                <input className="auth-input" type={showNew ? 'text' : 'password'} value={securityKey} onChange={e => setSecurityKey(e.target.value)} placeholder={t('auth.securityKeyPlaceholder')} autoComplete="off" />
+                <input
+                  className="auth-input"
+                  type={showNew ? 'text' : 'password'}
+                  value={securityKey}
+                  onChange={e => setSecurityKey(e.target.value)}
+                  placeholder={t('auth.securityKeyPlaceholder')}
+                  autoComplete="off"
+                />
               </>
             )}
 
             <label className="auth-remember">
               <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} />
               <span>
-                <Trans i18nKey="auth.agreeText" components={{ privacy: <Link to="/privacy" className="auth-policy-link" />, terms: <Link to="/terms" className="auth-policy-link" /> }} />
+                <Trans
+                  i18nKey="auth.agreeText"
+                  components={{
+                    privacy: <Link to="/privacy" className="auth-policy-link" />,
+                    terms: <Link to="/terms" className="auth-policy-link" />,
+                  }}
+                />
               </span>
             </label>
 
-            <button type="submit" className="auth-btn-primary" disabled={loading}>{loading ? t('auth.loading') : t('auth.registerBtn')}</button>
+            <button type="submit" className="auth-btn-primary" disabled={loading}>
+              {loading ? t('auth.loading') : t('auth.registerBtn')}
+            </button>
           </form>
         )}
 
         {/* ── 忘记密码 ── */}
         {mode === 'forgot' && (
-          <form onSubmit={forgotMethod === 'email' ? handleForgotVerify : handleForgotCustom} className="auth-form">
+          <form
+            onSubmit={forgotMethod === 'email' ? handleForgotVerify : handleForgotCustom}
+            className="auth-form"
+          >
             <div className="auth-method-switch">
-              <button type="button" className={forgotMethod === 'email' ? 'active' : ''} onClick={() => { setForgotMethod('email'); setForgotCodeSent(false) }}>{t('auth.methodEmail')}</button>
-              <button type="button" className={forgotMethod === 'username' ? 'active' : ''} onClick={() => { setForgotMethod('username'); setForgotCodeSent(false) }}>{t('auth.methodUsername')}</button>
+              <button
+                type="button"
+                className={forgotMethod === 'email' ? 'active' : ''}
+                onClick={() => {
+                  setForgotMethod('email')
+                  setForgotCodeSent(false)
+                }}
+              >
+                {t('auth.methodEmail')}
+              </button>
+              <button
+                type="button"
+                className={forgotMethod === 'username' ? 'active' : ''}
+                onClick={() => {
+                  setForgotMethod('username')
+                  setForgotCodeSent(false)
+                }}
+              >
+                {t('auth.methodUsername')}
+              </button>
             </div>
             {forgotMethod === 'email' ? (
               <>
@@ -399,38 +588,100 @@ export default function AuthPage({
                     className="auth-input"
                     type="email"
                     value={forgotAccount}
-                    onChange={e => { setForgotAccount(e.target.value); setForgotCodeSent(false) }}
+                    onChange={e => {
+                      setForgotAccount(e.target.value)
+                      setForgotCodeSent(false)
+                    }}
                     placeholder="you@example.com"
                     autoComplete="email"
                     required
                   />
-                  <button type="button" className="code-send-btn" onClick={handleSendForgotCode} disabled={forgotCooldown > 0 || loading}>
+                  <button
+                    type="button"
+                    className="code-send-btn"
+                    onClick={handleSendForgotCode}
+                    disabled={forgotCooldown > 0 || loading}
+                  >
                     {forgotCooldown > 0 ? t('auth.resendIn', { n: forgotCooldown }) : t('auth.sendCode')}
                   </button>
                 </div>
                 {/* 验证码输入 + 确认重置密码按钮始终显示(不折叠),未发送验证码前确认按钮禁用 */}
                 <label className="auth-label">{t('auth.otpCode')}</label>
-                <input className="auth-input" value={verifyCode} onChange={e => setVerifyCode(e.target.value)} placeholder="123456" maxLength="6" inputMode="numeric" autoComplete="one-time-code" required />
+                <input
+                  className="auth-input"
+                  value={verifyCode}
+                  onChange={e => setVerifyCode(e.target.value)}
+                  placeholder="123456"
+                  maxLength="6"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  required
+                />
                 <p className="auth-verify-sub">{t('auth.checkSpam')}</p>
-                <button type="submit" className="auth-btn-primary" disabled={loading || !forgotCodeSent}>{loading ? t('auth.loading') : t('auth.confirmResetBtn')}</button>
+                <button type="submit" className="auth-btn-primary" disabled={loading || !forgotCodeSent}>
+                  {loading ? t('auth.loading') : t('auth.confirmResetBtn')}
+                </button>
               </>
             ) : (
               <>
                 <label className="auth-label">{t('auth.username')}</label>
-                <input className="auth-input" value={forgotAccount} onChange={e => setForgotAccount(e.target.value)} placeholder={t('auth.usernamePlaceholder')} required />
+                <input
+                  className="auth-input"
+                  value={forgotAccount}
+                  onChange={e => setForgotAccount(e.target.value)}
+                  placeholder={t('auth.usernamePlaceholder')}
+                  required
+                />
                 <label className="auth-label">{t('auth.securityKey')}</label>
-                <input className="auth-input" type={showNew ? 'text' : 'password'} value={forgotKey} onChange={e => setForgotKey(e.target.value)} autoComplete="off" required />
+                <input
+                  className="auth-input"
+                  type={showNew ? 'text' : 'password'}
+                  value={forgotKey}
+                  onChange={e => setForgotKey(e.target.value)}
+                  autoComplete="off"
+                  required
+                />
                 <label className="auth-label">{t('auth.newPassword')}</label>
                 <div className="password-input-wrap">
-                  <input className="auth-input" type={showNew ? 'text' : 'password'} value={newPassword} onChange={e => setNewPassword(e.target.value)} autoComplete="new-password" required />
-                  <button type="button" className="password-toggle" onClick={() => setShowNew(!showNew)} aria-label={t('auth.togglePassword')}>{showNew ? '🙈' : '👁'}</button>
+                  <input
+                    className="auth-input"
+                    type={showNew ? 'text' : 'password'}
+                    value={newPassword}
+                    onChange={e => setNewPassword(e.target.value)}
+                    autoComplete="new-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    onClick={() => setShowNew(!showNew)}
+                    aria-label={t('auth.togglePassword')}
+                  >
+                    {showNew ? '🙈' : '👁'}
+                  </button>
                 </div>
                 <label className="auth-label">{t('auth.confirmPassword')}</label>
                 <div className="password-input-wrap">
-                  <input className="auth-input" type={showNew ? 'text' : 'password'} value={newPassword2} onChange={e => setNewPassword2(e.target.value)} autoComplete="new-password" required />
-                  <button type="button" className="password-toggle" onClick={() => setShowNew(!showNew)} aria-label={t('auth.togglePassword')}>{showNew ? '🙈' : '👁'}</button>
+                  <input
+                    className="auth-input"
+                    type={showNew ? 'text' : 'password'}
+                    value={newPassword2}
+                    onChange={e => setNewPassword2(e.target.value)}
+                    autoComplete="new-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    onClick={() => setShowNew(!showNew)}
+                    aria-label={t('auth.togglePassword')}
+                  >
+                    {showNew ? '🙈' : '👁'}
+                  </button>
                 </div>
-                <button type="submit" className="auth-btn-primary" disabled={loading}>{loading ? t('auth.loading') : t('auth.resetBtn')}</button>
+                <button type="submit" className="auth-btn-primary" disabled={loading}>
+                  {loading ? t('auth.loading') : t('auth.resetBtn')}
+                </button>
               </>
             )}
           </form>
@@ -441,13 +692,29 @@ export default function AuthPage({
           <div className="auth-form">
             <p className="auth-verify-hint">{t('auth.otpHint', { email: pendingEmail })}</p>
             <label className="auth-label">{t('auth.otpCode')}</label>
-            <input className="auth-input" value={verifyCode} onChange={e => setVerifyCode(e.target.value)} placeholder="123456" maxLength="6" inputMode="numeric" autoComplete="one-time-code" required />
+            <input
+              className="auth-input"
+              value={verifyCode}
+              onChange={e => setVerifyCode(e.target.value)}
+              placeholder="123456"
+              maxLength="6"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              required
+            />
             <div className="auth-resend-row">
-              <button type="button" className="auth-resend-btn" onClick={resendCode} disabled={regCooldown > 0 || loading}>
+              <button
+                type="button"
+                className="auth-resend-btn"
+                onClick={resendCode}
+                disabled={regCooldown > 0 || loading}
+              >
                 {regCooldown > 0 ? t('auth.resendIn', { n: regCooldown }) : t('auth.resend')}
               </button>
             </div>
-            <button type="button" className="auth-btn-primary" disabled={loading} onClick={handleVerify}>{loading ? t('auth.loading') : t('auth.verifyBtn')}</button>
+            <button type="button" className="auth-btn-primary" disabled={loading} onClick={handleVerify}>
+              {loading ? t('auth.loading') : t('auth.verifyBtn')}
+            </button>
           </div>
         )}
 
@@ -457,15 +724,45 @@ export default function AuthPage({
             <h2 className="auth-title">{t('auth.setPasswordTitle')}</h2>
             <label className="auth-label">{t('auth.newPassword')}</label>
             <div className="password-input-wrap">
-              <input className="auth-input" type={showNew ? 'text' : 'password'} value={newPassword} onChange={e => setNewPassword(e.target.value)} autoComplete="new-password" required />
-              <button type="button" className="password-toggle" onClick={() => setShowNew(!showNew)} aria-label={t('auth.togglePassword')}>{showNew ? '🙈' : '👁'}</button>
+              <input
+                className="auth-input"
+                type={showNew ? 'text' : 'password'}
+                value={newPassword}
+                onChange={e => setNewPassword(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowNew(!showNew)}
+                aria-label={t('auth.togglePassword')}
+              >
+                {showNew ? '🙈' : '👁'}
+              </button>
             </div>
             <label className="auth-label">{t('auth.confirmPassword')}</label>
             <div className="password-input-wrap">
-              <input className="auth-input" type={showNew ? 'text' : 'password'} value={newPassword2} onChange={e => setNewPassword2(e.target.value)} autoComplete="new-password" required />
-              <button type="button" className="password-toggle" onClick={() => setShowNew(!showNew)} aria-label={t('auth.togglePassword')}>{showNew ? '🙈' : '👁'}</button>
+              <input
+                className="auth-input"
+                type={showNew ? 'text' : 'password'}
+                value={newPassword2}
+                onChange={e => setNewPassword2(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowNew(!showNew)}
+                aria-label={t('auth.togglePassword')}
+              >
+                {showNew ? '🙈' : '👁'}
+              </button>
             </div>
-            <button type="submit" className="auth-btn-primary" disabled={loading}>{loading ? t('auth.loading') : t('auth.setPasswordBtn')}</button>
+            <button type="submit" className="auth-btn-primary" disabled={loading}>
+              {loading ? t('auth.loading') : t('auth.setPasswordBtn')}
+            </button>
           </form>
         )}
       </div>

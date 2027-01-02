@@ -8,28 +8,78 @@ import { useToast } from './Toast'
 // 官方回复头像 = 站点 LOGO(4×4 拼豆色板,与前端弹层一致)
 const LOGO_SVG = (
   <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
-    <rect width="8" height="8" x="0" y="0" fill="#E53935"/><rect width="8" height="8" x="8" y="0" fill="#FDD835"/>
-    <rect width="8" height="8" x="16" y="0" fill="#32CD32"/><rect width="8" height="8" x="24" y="0" fill="#1976D2"/>
-    <rect width="8" height="8" x="0" y="8" fill="#F06292"/><rect width="8" height="8" x="8" y="8" fill="#BA68C8"/>
-    <rect width="8" height="8" x="16" y="8" fill="#00BCD4"/><rect width="8" height="8" x="24" y="8" fill="#FF9800"/>
-    <rect width="8" height="8" x="0" y="16" fill="#FFFFFF" stroke="#E0E0E0"/><rect width="8" height="8" x="8" y="16" fill="#9E9E9E"/>
-    <rect width="8" height="8" x="16" y="16" fill="#000000"/><rect width="8" height="8" x="24" y="16" fill="#795548"/>
-    <rect width="8" height="8" x="0" y="24" fill="#8D6E63"/><rect width="8" height="8" x="8" y="24" fill="#A1887F"/>
-    <rect width="8" height="8" x="16" y="24" fill="#BDBDBD"/><rect width="8" height="8" x="24" y="24" fill="#6D4C41"/>
+    <rect width="8" height="8" x="0" y="0" fill="#E53935" />
+    <rect width="8" height="8" x="8" y="0" fill="#FDD835" />
+    <rect width="8" height="8" x="16" y="0" fill="#32CD32" />
+    <rect width="8" height="8" x="24" y="0" fill="#1976D2" />
+    <rect width="8" height="8" x="0" y="8" fill="#F06292" />
+    <rect width="8" height="8" x="8" y="8" fill="#BA68C8" />
+    <rect width="8" height="8" x="16" y="8" fill="#00BCD4" />
+    <rect width="8" height="8" x="24" y="8" fill="#FF9800" />
+    <rect width="8" height="8" x="0" y="16" fill="#FFFFFF" stroke="#E0E0E0" />
+    <rect width="8" height="8" x="8" y="16" fill="#9E9E9E" />
+    <rect width="8" height="8" x="16" y="16" fill="#000000" />
+    <rect width="8" height="8" x="24" y="16" fill="#795548" />
+    <rect width="8" height="8" x="0" y="24" fill="#8D6E63" />
+    <rect width="8" height="8" x="8" y="24" fill="#A1887F" />
+    <rect width="8" height="8" x="16" y="24" fill="#BDBDBD" />
+    <rect width="8" height="8" x="24" y="24" fill="#6D4C41" />
   </svg>
 )
 
 // ── 游客昵称兜底(服务端 ensure_contact_nickname 分配失败时用;真正唯一性由服务端保证) ──
-const ANON_ADJ = ['快乐', '元气', '机智', '暖暖', '闪光', '悠闲', '手作', '像素', '缤纷', '灵动', '俏皮', '温柔', '酷炫', '软萌', '清爽', '神秘', '好奇', '勇敢', '梦幻', '热情']
-const ANON_NOUN = ['拼豆师', '小豆丁', '豆豆侠', '像素手', '手作者', '豆工', '拼客', '豆芽', '小匠人', '手绘师', '豆豆星', '拼织客', '色块君', '图纸师', '珠珠侠', '小贝珠', '胶珠手', '点点匠', '豆花糖', '方块客']
-const hashStr = (s) => {
+const ANON_ADJ = [
+  '快乐',
+  '元气',
+  '机智',
+  '暖暖',
+  '闪光',
+  '悠闲',
+  '手作',
+  '像素',
+  '缤纷',
+  '灵动',
+  '俏皮',
+  '温柔',
+  '酷炫',
+  '软萌',
+  '清爽',
+  '神秘',
+  '好奇',
+  '勇敢',
+  '梦幻',
+  '热情',
+]
+const ANON_NOUN = [
+  '拼豆师',
+  '小豆丁',
+  '豆豆侠',
+  '像素手',
+  '手作者',
+  '豆工',
+  '拼客',
+  '豆芽',
+  '小匠人',
+  '手绘师',
+  '豆豆星',
+  '拼织客',
+  '色块君',
+  '图纸师',
+  '珠珠侠',
+  '小贝珠',
+  '胶珠手',
+  '点点匠',
+  '豆花糖',
+  '方块客',
+]
+const hashStr = s => {
   let h = 0
   for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0
   return h
 }
-const anonFallback = (pid) => {
+const anonFallback = pid => {
   const h = hashStr(pid || '')
-  const num = (h % 9000 + 1000).toString()
+  const num = ((h % 9000) + 1000).toString()
   return `${ANON_ADJ[h % ANON_ADJ.length]}的${ANON_NOUN[(h >>> 5) % ANON_NOUN.length]}${num}`
 }
 
@@ -56,9 +106,16 @@ export default function ContactMessages() {
   const [replyState, setReplyState] = useState({})
 
   const load = useCallback(async () => {
-    if (!supabase) { setLoading(false); return }
+    if (!supabase) {
+      setLoading(false)
+      return
+    }
     const { data, error: err } = await supabase.rpc('admin_list_contact_messages', { p_limit: MAX_LOAD })
-    if (err) { setError(err.message || String(err)); setLoading(false); return }
+    if (err) {
+      setError(err.message || String(err))
+      setLoading(false)
+      return
+    }
     const rows = data || []
 
     // 按 participant 分组,消息按时间正序,对话按最后消息时间倒序
@@ -67,7 +124,13 @@ export default function ContactMessages() {
       if (!r.participant_id) continue
       let c = map.get(r.participant_id)
       if (!c) {
-        c = { participantId: r.participant_id, email: '', messages: [], firstAt: r.created_at, lastAt: r.created_at }
+        c = {
+          participantId: r.participant_id,
+          email: '',
+          messages: [],
+          firstAt: r.created_at,
+          lastAt: r.created_at,
+        }
         map.set(r.participant_id, c)
       }
       c.messages.push({ id: r.id, author: r.author, message: r.message, createdAt: r.created_at })
@@ -76,7 +139,10 @@ export default function ContactMessages() {
       if (r.created_at > c.lastAt) c.lastAt = r.created_at
     }
     const convs = [...map.values()]
-      .map(c => ({ ...c, messages: c.messages.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)) }))
+      .map(c => ({
+        ...c,
+        messages: c.messages.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)),
+      }))
       .sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt))
 
     // 批量查 profiles:命中的为注册用户(站内昵称/真实头像),未命中的为游客
@@ -84,38 +150,54 @@ export default function ContactMessages() {
     try {
       const ids = convs.map(c => c.participantId)
       const { data: pdata } = await supabase.from('profiles').select('id,nickname,avatar_url').in('id', ids)
-      for (const p of (pdata || [])) profileById[p.id] = p
-    } catch { /* 忽略:游客按默认处理 */ }
+      for (const p of pdata || []) profileById[p.id] = p
+    } catch {
+      /* 忽略:游客按默认处理 */
+    }
 
     // 游客昵称:调用服务端唯一分配 RPC(持久化 + 全局唯一检查,确保每个参与者独一无二)
     const nicknameById = {}
     await Promise.all(
       convs
         .filter(c => !profileById[c.participantId])
-        .map(async (c) => {
+        .map(async c => {
           try {
-            const { data } = await supabase.rpc('ensure_contact_nickname', { p_participant_id: c.participantId })
+            const { data } = await supabase.rpc('ensure_contact_nickname', {
+              p_participant_id: c.participantId,
+            })
             if (data) nicknameById[c.participantId] = data
-          } catch { /* RPC 失败:渲染时用 anonFallback 兜底 */ }
+          } catch {
+            /* RPC 失败:渲染时用 anonFallback 兜底 */
+          }
         })
     )
 
-    setConversations(convs.map(c => ({
-      ...c,
-      profile: profileById[c.participantId] || null,
-      nickname: nicknameById[c.participantId] || null,
-    })))
+    setConversations(
+      convs.map(c => ({
+        ...c,
+        profile: profileById[c.participantId] || null,
+        nickname: nicknameById[c.participantId] || null,
+      }))
+    )
     setLoading(false)
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    load()
+  }, [load])
 
-  const sendReply = async (conv) => {
+  const sendReply = async conv => {
     const st = replyState[conv.participantId]
     const msg = (st?.text || '').trim()
-    if (!msg) { toast(t('admin.contact.replyEmpty'), 'error'); return }
+    if (!msg) {
+      toast(t('admin.contact.replyEmpty'), 'error')
+      return
+    }
     if (st?.busy) return
-    setReplyState(prev => ({ ...prev, [conv.participantId]: { ...prev[conv.participantId], text: msg, busy: true } }))
+    setReplyState(prev => ({
+      ...prev,
+      [conv.participantId]: { ...prev[conv.participantId], text: msg, busy: true },
+    }))
     try {
       const { error: err } = await supabase.rpc('admin_reply_contact', {
         p_participant_id: conv.participantId,
@@ -134,11 +216,16 @@ export default function ContactMessages() {
   const visible = useMemo(() => conversations.slice(0, visibleCount), [conversations, visibleCount])
   const hasMore = visibleCount < conversations.length
 
-  const fmtMinute = (ts) => {
+  const fmtMinute = ts => {
     const d = new Date(ts)
     if (Number.isNaN(d.getTime())) return ''
     return d.toLocaleString(undefined, {
-      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
     })
   }
 
@@ -150,7 +237,11 @@ export default function ContactMessages() {
         </div>
         <p className="admin-field-hint">{t('admin.contact.hint')}</p>
 
-        {error && <div className="admin-result warn">{t('admin.users.loadFailed')}: {error}</div>}
+        {error && (
+          <div className="admin-result warn">
+            {t('admin.users.loadFailed')}: {error}
+          </div>
+        )}
 
         {loading ? (
           <LoadingScreen text={t('gallery.cloudLoading')} />
@@ -163,8 +254,8 @@ export default function ContactMessages() {
                 const isUser = !!c.profile
                 // 游客昵称:服务端唯一分配(持久化);注册用户:站内昵称
                 const name = isUser
-                  ? (c.profile.nickname || c.profile.id?.slice(0, 8))
-                  : (c.nickname || anonFallback(c.participantId))
+                  ? c.profile.nickname || c.profile.id?.slice(0, 8)
+                  : c.nickname || anonFallback(c.participantId)
                 const avatar = isUser ? toStorageUrl(c.profile.avatar_url) : null
                 return (
                   <div key={c.participantId} className="cm-card">
@@ -174,7 +265,9 @@ export default function ContactMessages() {
                         {avatar ? (
                           <img src={avatar} alt="" className="cm-card-avatar-img" />
                         ) : (
-                          <span className="cm-card-avatar-default"><User size={14} /></span>
+                          <span className="cm-card-avatar-default">
+                            <User size={14} />
+                          </span>
                         )}
                       </div>
                       <div className="cm-card-id">
@@ -184,7 +277,9 @@ export default function ContactMessages() {
                         </div>
                         <div className="cm-card-meta">
                           <span className="cm-card-time">{fmtMinute(c.firstAt)}</span>
-                          <span className="cm-card-email">{c.email ? c.email : t('admin.contact.noEmail')}</span>
+                          <span className="cm-card-email">
+                            {c.email ? c.email : t('admin.contact.noEmail')}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -194,9 +289,17 @@ export default function ContactMessages() {
                       {c.messages.map(m => (
                         <div key={m.id} className={`cm-msg ${m.author === 'admin' ? 'admin' : 'user'}`}>
                           <div className="cm-msg-avatar">
-                            {m.author === 'admin' ? LOGO_SVG : (avatar ? <img src={avatar} alt="" className="cm-avatar-img" /> : <User size={12} />)}
+                            {m.author === 'admin' ? (
+                              LOGO_SVG
+                            ) : avatar ? (
+                              <img src={avatar} alt="" className="cm-avatar-img" />
+                            ) : (
+                              <User size={12} />
+                            )}
                           </div>
-                          <div className={`cm-msg-bubble ${m.author === 'admin' ? 'admin' : 'user'}`}>{m.message}</div>
+                          <div className={`cm-msg-bubble ${m.author === 'admin' ? 'admin' : 'user'}`}>
+                            {m.message}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -206,10 +309,17 @@ export default function ContactMessages() {
                       <input
                         className="cm-reply-input"
                         value={replyState[c.participantId]?.text || ''}
-                        onChange={e => setReplyState(prev => ({ ...prev, [c.participantId]: { ...prev[c.participantId], text: e.target.value } }))}
+                        onChange={e =>
+                          setReplyState(prev => ({
+                            ...prev,
+                            [c.participantId]: { ...prev[c.participantId], text: e.target.value },
+                          }))
+                        }
                         placeholder={t('admin.contact.replyPlaceholder')}
                         maxLength={2000}
-                        onKeyDown={e => { if (e.key === 'Enter') sendReply(c) }}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') sendReply(c)
+                        }}
                       />
                       <button
                         className="cm-reply-send"
