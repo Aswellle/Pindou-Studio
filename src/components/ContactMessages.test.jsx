@@ -86,4 +86,23 @@ describe('ContactMessages 分页', () => {
     // 更早页里的会话渲染出来,且仍在「加载更早消息」而不是被首屏挤掉
     await waitFor(() => expect(screen.getByText('留言 0')).toBeTruthy())
   })
+
+  // 前端先上线、0050 还没应用时后端仍是 1 参签名,游标调用会报找不到函数
+  it('后端仍是旧签名时只收起入口,不弹错误', async () => {
+    const page = Array.from({ length: 200 }, (_, i) => row(200 - i, 'p-latest', at(i)))
+
+    rpc.mockImplementation(async (name, args) => {
+      if (name !== 'admin_list_contact_messages') return { data: null, error: null }
+      if (args.p_before_created_at) {
+        return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }
+      }
+      return { data: page, error: null }
+    })
+
+    renderPanel()
+    fireEvent.click(await waitFor(() => screen.getByText('加载更早消息')))
+
+    await waitFor(() => expect(screen.queryByText('加载更早消息')).toBeNull())
+    expect(screen.queryByText(/Could not find the function/)).toBeNull()
+  })
 })

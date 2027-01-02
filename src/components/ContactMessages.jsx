@@ -235,7 +235,9 @@ export default function ContactMessages() {
       setHasOlder(page.length >= MESSAGE_PAGE)
       setVisibleCount(n => n + PAGE_SIZE) // 新拉到的旧会话直接可见
     } catch (err) {
-      toast(err?.message || t('admin.users.opFailed'), 'error')
+      // 0050 尚未应用时后端还是 1 参签名,游标参数会命中 PGRST202:收起入口,不清空已加载内容
+      if (err?.code === 'PGRST202') setHasOlder(false)
+      else toast(err?.message || t('admin.users.opFailed'), 'error')
     } finally {
       setLoadingOlder(false)
     }
